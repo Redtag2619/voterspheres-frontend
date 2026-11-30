@@ -676,7 +676,7 @@ export default function ClientPortalAdmin() {
                 <div className="portal-row">
                   <ResponsiveRow
                     title={client.client_name}
-                    subtitle={`${client.organization || "No organization"} â€¢ ${client.email || "No email"}`}
+                    subtitle={`${client.organization || "No organization"} \u2022 ${client.email || "No email"}`}
                     meta={[
                       { label: "Status", value: client.status },
                       { label: "Access", value: client.access_level },
