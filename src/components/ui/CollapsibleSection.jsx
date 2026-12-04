@@ -12,6 +12,16 @@ export default function CollapsibleSection({ id, title, subtitle, right = null, 
     if (!isControlled) setInternalOpen(Boolean(defaultOpen));
   }, [defaultOpen, isControlled]);
 
+  useEffect(() => {
+    function reveal(event) {
+      if (event.detail?.id !== sectionId) return;
+      if (!isControlled) setInternalOpen(true);
+      if (typeof onOpenChange === "function") onOpenChange(true);
+    }
+    window.addEventListener("voterspheres:reveal-section", reveal);
+    return () => window.removeEventListener("voterspheres:reveal-section", reveal);
+  }, [sectionId, isControlled, onOpenChange]);
+
   function toggleOpen() {
     const next = !open;
     if (!isControlled) setInternalOpen(next);

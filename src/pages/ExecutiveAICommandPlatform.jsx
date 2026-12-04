@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useWorkspace } from "../context/WorkspaceContext.jsx";
+import { jumpToExecutiveSection } from "../lib/executiveSectionNavigation.js";
+import { buildCommandStateMetrics } from "../lib/executiveCommandMetrics.js";
 import { api } from "../services/api";
 import {
   ComposableMap,
@@ -8,8 +11,6 @@ import {
 } from "react-simple-maps";
 import {
   fetchExecutiveAiCommand,
-  seedExecutiveAiCommand,
-  generateExecutiveAiMission,
 } from "../api/executiveAiCommandApi";
 import PageShell from "../components/ui/PageShell";
 import StatCard from "../components/ui/StatCard";
@@ -88,26 +89,9 @@ function normalizeStateCode(value = "") {
   const raw = String(value || "").trim().toLowerCase();
   return STATE_NAME_TO_ABBR[raw] || "";
 }
-function modeledStateMetric(abbr) {
-  const index = Object.values(STATE_META).findIndex((item) => item.abbr === abbr);
-  const base = index < 0 ? 1 : index + 1;
-  const battleground = BATTLEGROUND_STATES.has(abbr);
-  return {
-    state: abbr,
-    source: "modeled",
-    mission_count: 0,
-    event_count: 0,
-    impact_percentage: battleground ? 72 + (base % 12) : 48 + (base % 24),
-    confidence_percentage: battleground ? 74 + (base % 14) : 58 + (base % 22),
-    risk_percentage: battleground ? 48 + (base % 28) : 20 + (base % 26),
-    readiness_percentage: battleground ? 66 + (base % 20) : 55 + (base % 28),
-    status: battleground ? "watch" : "monitoring",
-    titles: [],
-  };
-}
 function stateFill(metric, selected = false) {
   if (selected) return "rgba(251,146,60,.92)";
-  if (!metric) return "rgba(30,41,59,.88)";
+  if (!metric || metric.source === "unavailable") return "rgba(30,41,59,.88)";
   const risk = Math.max(0, Math.min(100, Number(metric.risk_percentage || 0)));
   const readiness = Math.max(0, Math.min(100, Number(metric.readiness_percentage || 0)));
   const confidence = Math.max(0, Math.min(100, Number(metric.confidence_percentage || 0)));
@@ -124,7 +108,7 @@ function number(value, fallback = 0) {
   return Number.isFinite(next) ? next : fallback;
 }
 function pct(value) {
-  return `${Math.round(number(value))}%`;
+  return value == null ? "Not reported" : `${Math.round(number(value))}%`;
 }
 function clamp(value) {
   return Math.max(0, Math.min(100, number(value)));
@@ -284,9 +268,9 @@ function ActionRow({ action }) {
         </div>
       </div>
       <div className="cmd-decision-actions">
-        <button type="button">Approve</button>
-        <button type="button">Delegate</button>
-        <button type="button">Request Analysis</button>
+        <button type="button" disabled title="This operation is not connected to a backend workflow.">Approve — unavailable</button>
+        <button type="button" disabled title="This operation is not connected to a backend workflow.">Delegate — unavailable</button>
+        <button type="button" disabled title="This operation is not connected to a backend workflow.">Request Analysis — unavailable</button>
       </div>
     </div>
   );
@@ -298,60 +282,7 @@ function NationalOperationsMap({
   onSelectState,
   riskFilter = "all",
 }) {
-  const stateMetrics = useMemo(() => {
-    const map = {};
-    for (const meta of Object.values(STATE_META)) {
-      map[meta.abbr] = modeledStateMetric(meta.abbr);
-    }
-    for (const mission of missions) {
-      const abbr = normalizeStateCode(
-        mission.state_code ||
-          mission.state ||
-          mission.state_name ||
-          mission.geographic_scope
-      );
-      if (!abbr || !map[abbr]) continue;
-      const current = map[abbr];
-      current.source = "live";
-      current.mission_count += 1;
-      current.impact_percentage = Math.max(
-        current.impact_percentage,
-        number(mission.impact_percentage)
-      );
-      current.confidence_percentage = Math.max(
-        current.confidence_percentage,
-        number(mission.confidence_percentage)
-      );
-      current.risk_percentage = Math.max(
-        current.risk_percentage,
-        number(mission.risk_percentage)
-      );
-      current.readiness_percentage = Math.max(
-        current.readiness_percentage,
-        100 - number(mission.risk_percentage)
-      );
-      current.status =
-        number(mission.risk_percentage) >= 70
-          ? "critical"
-          : number(mission.risk_percentage) >= 45
-            ? "watch"
-            : "active";
-      if (mission.title) current.titles.push(mission.title);
-    }
-    for (const event of timeline) {
-      const abbr = normalizeStateCode(
-        event.state_code || event.state || event.state_name
-      );
-      if (!abbr || !map[abbr]) continue;
-      const current = map[abbr];
-      current.event_count += 1;
-      current.impact_percentage = Math.max(
-        current.impact_percentage,
-        number(event.impact_percentage)
-      );
-    }
-    return map;
-  }, [missions, timeline]);
+  const stateMetrics = useMemo(() => buildCommandStateMetrics(STATE_META, missions, timeline, normalizeStateCode), [missions, timeline]);
   const selectedMetric = selectedState ? stateMetrics[selectedState] : null;
   const metricMatchesFilter = (metric) => {
     if (riskFilter === "all") return true;
@@ -374,7 +305,7 @@ function NationalOperationsMap({
       operational: values.filter(
         (item) => item.risk_percentage < 45 && item.readiness_percentage >= 70
       ).length,
-      modeled: values.filter((item) => item.source === "modeled").length,
+      modeled: values.filter((item) => item.source === "unavailable").length,
     };
   }, [stateMetrics]);
   return (
@@ -393,7 +324,7 @@ function NationalOperationsMap({
             <Badge tone="danger">{nationalSummary.critical} Critical</Badge>
             <Badge tone="accent">{nationalSummary.watch} Watch</Badge>
             <Badge tone="active">{nationalSummary.operational} Operational</Badge>
-            <Badge tone="info">{nationalSummary.modeled} Modeled</Badge>
+            <Badge tone="info">{nationalSummary.modeled} Without metrics</Badge>
             {riskFilter !== "all" ? (
               <Badge tone="accent">Filter: {labelize(riskFilter)}</Badge>
             ) : null}
@@ -477,10 +408,10 @@ function NationalOperationsMap({
               <Badge tone={tone(selectedMetric.status)}>
                 {labelize(selectedMetric.status)}
               </Badge>
-              <Badge tone={selectedMetric.source === "live" ? "active" : "info"}>
-                {selectedMetric.source === "live"
-                  ? "Live Mission Data"
-                  : "Modeled National Baseline"}
+              <Badge tone={selectedMetric.source === "derived" ? "active" : "info"}>
+                {selectedMetric.source === "derived"
+                  ? "Stored mission metrics"
+                  : "No mission metrics"}
               </Badge>
             </div>
             <div className="cmd-map-detail-grid">
@@ -499,15 +430,14 @@ function NationalOperationsMap({
                 ))
               ) : (
                 <p>
-                  No live mission is attached. This state is showing a modeled
-                  executive baseline until live mission or timeline data arrives.
+                  No stored mission is attached. State percentages remain unavailable until mission evidence is reported.
                 </p>
               )}
             </div>
           </>
         ) : (
           <p>
-            Select any state to review its modeled or live executive posture,
+            Select any state to review its stored mission posture,
             readiness, confidence, impact, and risk.
           </p>
         )}
@@ -528,8 +458,8 @@ function ReasoningPanel({ brief, activeMission }) {
   const factors = [
     { label: "Political Factors", value: brief?.win_probability_percentage || 0 },
     { label: "Operational Factors", value: brief?.national_readiness_percentage || 0 },
-    { label: "Financial Factors", value: activeMission?.impact_percentage || 0 },
-    { label: "Media Factors", value: brief?.ai_confidence_percentage || 0 },
+    { label: "Selected Mission Impact", value: activeMission?.impact_percentage ?? 0 },
+    { label: "Brief Confidence", value: brief?.ai_confidence_percentage ?? 0 },
     { label: "Execution Factors", value: 100 - clamp(brief?.execution_risk_percentage || 0) },
   ];
   return (
@@ -1378,7 +1308,7 @@ function ExecutiveAgentWorkspace({
     };
     setMessages((current) => [...current, userMessage]);
     try {
-      const activeMission = missions[0] || null;
+      const activeMission = missions.find(item => String(item.id) === String(executiveContext?.mission_id)) || null;
       const requestPrompt = teamMode
         ? `Coordinate an executive team consultation. Have the Executive Chief of Staff synthesize perspectives from strategy, polling, fundraising, communications, rapid response, MailOps, and compliance.\n\nQuestion: ${question}`
         : question;
@@ -1389,7 +1319,7 @@ function ExecutiveAgentWorkspace({
         agent: teamMode
           ? "executive_chief_of_staff"
           : selectedKey.replace(/-/g, "_"),
-        workspace_id: activeMission?.workspace_id || 1,
+        workspace_id: executiveContext?.workspace_id,
         // Query filters come from the user's question or an explicitly
         // selected state. Active-mission entities stay in executive_context
         // so they cannot force unrelated questions into candidate intent.
@@ -1427,9 +1357,9 @@ function ExecutiveAgentWorkspace({
             "National",
           consultation_mode: teamMode ? "team" : "single_agent",
           national_readiness_percentage:
-            executiveContext?.national_readiness_percentage || null,
+            executiveContext?.national_readiness_percentage ?? null,
           execution_risk_percentage:
-            executiveContext?.execution_risk_percentage || null,
+            executiveContext?.execution_risk_percentage ?? null,
           selected_state:
             executiveContext?.selected_state || null,
           map_risk_filter:
@@ -1526,7 +1456,7 @@ function ExecutiveAgentWorkspace({
     agent: teamMode
       ? "executive_chief_of_staff"
       : selectedKey.replace(/-/g, "_"),
-    workspaceId: missions[0]?.workspace_id || 1,
+    workspaceId: executiveContext?.workspace_id,
     executiveContext,
     onUserTranscript: (payload) => {
       const voiceCommand = String(payload?.text || "").trim();
@@ -1732,7 +1662,7 @@ function ExecutiveAgentWorkspace({
     </div>
     <div className="cmd-intelligence-status">
       <div className="vs-chip-row">
-        <Badge tone="active">Intelligence Orchestrator Online</Badge>
+        <Badge tone="info">Consultation available on request</Badge>
         <Badge tone={teamMode ? "accent" : "info"}>
           {teamMode ? "Executive Team Synthesis" : "Specialist Analysis"}
         </Badge>
@@ -2237,7 +2167,7 @@ function ExecutiveChiefOfStaffConsole({
           </p>
         </div>
         <div className="cmd-unified-ai-status">
-          <Badge tone="active">Intelligence Online</Badge>
+          <Badge tone="info">Consultation Workspace</Badge>
           <Badge tone="accent">
             {activeAgent.name || "Executive Chief of Staff"}
           </Badge>
@@ -2245,6 +2175,7 @@ function ExecutiveChiefOfStaffConsole({
         </div>
       </div>
       <ExecutiveAgentWorkspace
+        key={executiveContext?.workspace_id}
         agents={agents}
         missions={missions}
         selectedAgentKey={selectedAgentKey}
@@ -2256,81 +2187,53 @@ function ExecutiveChiefOfStaffConsole({
   );
 }
 export default function ExecutiveAICommandPlatform() {
+  const { activeWorkspace, activeWorkspaceId, loadingWorkspaces } = useWorkspace();
+  const workspaceId = !loadingWorkspaces && activeWorkspace && String(activeWorkspace.id) === String(activeWorkspaceId) ? activeWorkspaceId : null;
+  const loadVersion = useRef(0);
+  const [loadError, setLoadError] = useState("");
+  const [missionVisit, setMissionVisit] = useState(0);
+  useEffect(() => { if (missionVisit) jumpToExecutiveSection("cmd-approvals"); }, [missionVisit]);
   const [data, setData] = useState(null);
   const [activeMissionId, setActiveMissionId] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [seedLoading, setSeedLoading] = useState(false);
-  const [generateLoading, setGenerateLoading] = useState(false);
-  const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState("");
   const [selectedMapState, setSelectedMapState] = useState("");
-  const [agentRefreshTick, setAgentRefreshTick] = useState(0);
   const [selectedExecutiveAgent, setSelectedExecutiveAgent] = useState("executive-chief-of-staff");
   const [mapRiskFilter, setMapRiskFilter] = useState("all");
-  async function loadData() {
-    setLoading(true);
-    setMessage("");
-    const result = await fetchExecutiveAiCommand(1);
-    setData(result);
-    const missions = arr(result.missions);
-    setActiveMissionId((current) => {
-      if (current && missions.some((item) => String(item.id) === String(current))) return current;
-      return missions[0]?.id || null;
-    });
-    setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    setLoading(false);
-  }
-  async function handleSeed() {
-    setSeedLoading(true);
-    const result = await seedExecutiveAiCommand(1);
-    setMessage(result?.ok ? "Executive AI Command Platform seeded successfully." : "Seed endpoint unavailable. Fallback command platform remains active.");
-    await loadData();
-    setSeedLoading(false);
-  }
-  async function handleGenerateMission() {
-    setGenerateLoading(true);
-    const result = await generateExecutiveAiMission(
-      {
-        title: "Executive AI Mission Package",
-        mission_type: "executive_ai_mission",
-        geographic_scope: "National Coverage",
-        state_name: "National Coverage",
-        priority: "medium",
-        impact_percentage: 78,
-        confidence_percentage: 84,
-        risk_percentage: 34,
-        mission_summary: "Executive AI generated a new mission package for leadership review.",
-      },
-      1
-    );
-    setMessage(result?.ok ? "Executive AI mission generated." : "Generate endpoint unavailable. Fallback command platform remains active.");
-    await loadData();
-    setGenerateLoading(false);
-  }
+  const loadData = useCallback(async () => {
+    const version = ++loadVersion.current;
+    if (!workspaceId) { setData(null); setLoading(false); setLoadError(""); return; }
+    setLoading(true); setLoadError("");
+    try {
+      const result = await fetchExecutiveAiCommand(workspaceId);
+      if (version !== loadVersion.current) return;
+      setData(result);
+      const rows = arr(result.missions);
+      setActiveMissionId(current => rows.some(item => String(item.id) === String(current)) ? current : rows[0]?.id ?? null);
+      setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+    } catch (error) {
+      if (version !== loadVersion.current) return;
+      setData(null); setActiveMissionId(null); setLastUpdated("");
+      setLoadError(error?.response?.data?.error || error?.message || "Command data unavailable.");
+    } finally { if (version === loadVersion.current) setLoading(false); }
+  }, [workspaceId]);
   useEffect(() => {
+    setData(null); setActiveMissionId(null); setSelectedMapState(""); setLastUpdated("");
     loadData();
-  }, []);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setAgentRefreshTick((value) => value + 1);
-    }, 30000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    if (agentRefreshTick > 0) {
-      loadData();
-    }
-  }, [agentRefreshTick]);
-  const brief = data?.brief;
-  const missions = arr(data?.missions);
-  const timeline = arr(data?.timeline);
-  const summary = data?.summary || {};
+    const timer = window.setInterval(loadData, 30000);
+    return () => { loadVersion.current++; window.clearInterval(timer); };
+  }, [loadData]);
+  const scopedData = data && String(data.workspace_id) === String(workspaceId) ? data : null;
+  const brief = scopedData?.brief;
+  const missions = arr(scopedData?.missions);
+  const timeline = arr(scopedData?.timeline);
+  const summary = scopedData?.summary || {};
   const activeMission = useMemo(() => {
     return missions.find((item) => String(item.id) === String(activeMissionId)) || missions[0] || null;
   }, [missions, activeMissionId]);
-  const readiness = clamp(brief?.national_readiness_percentage || summary.aiConfidencePercentage || 0);
-  const executionRisk = clamp(brief?.execution_risk_percentage || summary.executionRiskPercentage || 0);
-  const missionConfidence = clamp(activeMission?.confidence_percentage || brief?.ai_confidence_percentage || 0);
+  const readiness = clamp(brief?.national_readiness_percentage ?? summary.nationalReadinessPercentage ?? 0);
+  const executionRisk = clamp(brief?.execution_risk_percentage ?? summary.executionRiskPercentage ?? 0);
+  const missionConfidence = clamp(activeMission?.confidence_percentage ?? brief?.ai_confidence_percentage ?? 0);
   const navSections = [
     { id: "cmd-overview", label: "Overview" },
     { id: "cmd-map", label: "National Map" },
@@ -2343,9 +2246,9 @@ export default function ExecutiveAICommandPlatform() {
   ];
   const liveAgents = useMemo(() => {
     const apiAgents = arr(
-      data?.agents ||
-        data?.ai_agents ||
-        data?.agent_statuses
+      scopedData?.agents ||
+        scopedData?.ai_agents ||
+        scopedData?.agent_statuses
     );
     if (apiAgents.length) {
       return apiAgents.map((agent, index) => ({
@@ -2376,7 +2279,7 @@ export default function ExecutiveAICommandPlatform() {
           agent.last_activity_at ||
           agent.updated_at ||
           agent.last_seen_at,
-        source: "live",
+        source: "stored",
       }));
     }
     return buildFallbackAgents({
@@ -2385,7 +2288,7 @@ export default function ExecutiveAICommandPlatform() {
       timeline,
       summary,
     });
-  }, [data, brief, missions, timeline, summary]);
+  }, [scopedData, brief, missions, timeline, summary]);
   return (
     <PageShell
       eyebrow="Executive Intelligence · Chief of Staff"
@@ -2394,9 +2297,9 @@ export default function ExecutiveAICommandPlatform() {
       demo={String(data?.source || "").includes("fallback")}
       demoText="Fallback executive AI command intelligence is active while the live API is unavailable."
       tickerItems={[
-        { label: "Readiness", value: pct(readiness), dotClass: "vs-live-dot-success" },
-        { label: "Execution Risk", value: pct(executionRisk), dotClass: executionRisk > 60 ? "vs-live-dot-danger" : "vs-live-dot-warning" },
-        { label: "Mission Confidence", value: pct(missionConfidence), dotClass: "vs-live-dot-success" },
+        { label: "Readiness", value: brief ? pct(readiness) : "Unavailable", dotClass: "vs-live-dot-success" },
+        { label: "Execution Risk", value: brief ? pct(executionRisk) : "Unavailable", dotClass: executionRisk > 60 ? "vs-live-dot-danger" : "vs-live-dot-warning" },
+        { label: "Mission Confidence", value: activeMission || brief ? pct(missionConfidence) : "Unavailable", dotClass: "vs-live-dot-success" },
         { label: "Updated", value: lastUpdated || "Ready", dotClass: "vs-live-dot-success" },
       ]}
     >
@@ -2498,46 +2401,48 @@ export default function ExecutiveAICommandPlatform() {
         }
         @media(max-width:900px){.cmd-intelligence-status{justify-content:flex-start}.cmd-consult-header-tools{justify-items:start}.cmd-conversation-toolbar{justify-content:flex-start}.cmd-history-item{grid-template-columns:1fr}.cmd-consult-agent-list,.cmd-consult-suggestions{grid-template-columns:1fr}.cmd-consult-message{max-width:96%}.cmd-consult-header{align-items:flex-start;flex-direction:column}.cmd-consult-composer>div{align-items:stretch;flex-direction:column}.cmd-score-grid,.cmd-row .vs-responsive-meta,.cmd-timeline-row .vs-responsive-meta,.cmd-reasoning-grid{grid-template-columns:1fr}.cmd-action-row{grid-template-columns:1fr}.cmd-timeline-row{grid-template-columns:48px 12px minmax(0,1fr)}.cmd-candidate-directory-filters,.cmd-candidate-results button{grid-template-columns:1fr}.cmd-candidate-launcher-head,.cmd-candidate-selected{align-items:stretch;flex-direction:column}}
       `}</style>
-      <div id="cmd-overview" className="cmd-command-ribbon">
+      <div id="cmd-overview" className="cmd-command-ribbon" style={{ scrollMarginTop: 180 }}>
         <div className="cmd-primary-ribbon">
-          <span>National Executive Status</span>
-          <strong>{readiness >= 75 ? "Operational" : "Attention Required"}</strong>
+          <span>Stored Brief Readiness</span>
+          <strong>{!brief ? "Unavailable" : readiness >= 75 ? "Reported Readiness High" : "Review Reported Readiness"}</strong>
           <p>
-            Executive AI is coordinating readiness, risk, mission confidence,
-            predictive simulation, command flow, and approval actions across the platform.
+            Review stored brief metrics, mission context, and reported actions for this workspace. Operational approvals are not connected here.
           </p>
         </div>
-        <div><span>National Readiness</span><strong>{pct(readiness)}</strong></div>
-        <div><span>Execution Risk</span><strong>{pct(executionRisk)}</strong></div>
-        <div><span>Mission Confidence</span><strong>{pct(missionConfidence)}</strong></div>
-        <div><span>Active Missions</span><strong>{summary.activeExecutiveMissions || missions.length || 0}</strong></div>
+        <div><span>National Readiness</span><strong>{brief ? pct(readiness) : "Unavailable"}</strong></div>
+        <div><span>Execution Risk</span><strong>{brief ? pct(executionRisk) : "Unavailable"}</strong></div>
+        <div><span>Mission Confidence</span><strong>{activeMission || brief ? pct(missionConfidence) : "Unavailable"}</strong></div>
+        <div><span>Stored Missions</span><strong>{scopedData ? summary.activeExecutiveMissions ?? missions.length : "Unavailable"}</strong></div>
       </div>
       <ExecutivePageNav sections={navSections} />
+      {!workspaceId ? <div className="vs-banner" role="status">{loadingWorkspaces ? "Loading workspaces…" : "Select an available workspace to load command data."}</div> : null}
+      {loadError ? <div className="vs-banner vs-banner-danger" role="alert">{loadError}</div> : null}
+      <div className="vs-banner">Stored command records are not independently verified live intelligence. Existing sample records have not been removed. Map percentages summarize stored missions; readiness is derived from reported mission risk, not measured state readiness.</div>
       <div className="cmd-toolbar">
         <div className="vs-chip-row">
           <Badge tone={String(data?.source || "").includes("fallback") ? "warning" : "active"}>
-            {String(data?.source || "").includes("fallback") ? "Fallback Executive AI Command" : "Live Executive AI Command API"}
+            {String(data?.source || "").includes("fallback") ? "Command data unavailable" : scopedData ? "Stored Command Data" : "Command data not loaded"}
           </Badge>
           <Badge tone="accent">Unified Executive Operating System</Badge>
           <Badge tone="info">AI Mission Control</Badge>
         </div>
         <div className="cmd-toolbar-actions">
-          <button type="button" className="vs-button vs-button-secondary" onClick={loadData} disabled={loading}>{loading ? "Refreshing..." : "Refresh Command Platform"}</button>
-          <button type="button" className="vs-button vs-button-primary" onClick={handleSeed} disabled={seedLoading}>{seedLoading ? "Seeding..." : "Seed Command Platform"}</button>
-          <button type="button" className="vs-button vs-button-secondary" onClick={handleGenerateMission} disabled={generateLoading}>{generateLoading ? "Generating..." : "Generate Mission"}</button>
+          <button type="button" className="vs-button vs-button-secondary" onClick={loadData} disabled={loading || !workspaceId}>{loading ? "Refreshing..." : "Refresh Command Platform"}</button>
+          <button type="button" className="vs-button vs-button-secondary" disabled title="Sample seeding is disabled on this page.">Sample seeding unavailable</button>
+          <button type="button" className="vs-button vs-button-secondary" disabled title="An evidence-backed mission creation workflow is not connected.">Mission generation unavailable</button>
           <Link className="vs-button vs-button-secondary" to="/national-political-digital-twin">Digital Twin</Link>
           <Link className="vs-button vs-button-secondary" to="/autonomous-campaign-operations">Autonomous Operations</Link>
           <Link className="vs-button vs-button-secondary" to="/command-center">Command Center</Link>
         </div>
       </div>
-      {message ? <div className="vs-banner">{message}</div> : null}
+
       <div className="vs-grid-4">
-        <StatCard label="Active Executive Command Briefs" value={summary.activeCommandBriefs || 0} subtext="Current national executive command briefs" />
-        <StatCard label="Active Executive Missions" value={summary.activeExecutiveMissions || missions.length || 0} subtext="AI-created mission packages under review" />
-        <StatCard label="AI Confidence Percentage" value={pct(summary.aiConfidencePercentage)} subtext="Confidence across the active executive command brief" />
-        <StatCard label="Execution Risk Percentage" value={pct(summary.executionRiskPercentage)} subtext={`${summary.queuedApprovalActions || 0} queued approval actions`} />
+        <StatCard label="Active Executive Command Briefs" value={scopedData ? summary.activeCommandBriefs ?? 0 : "Unavailable"} subtext="Current national executive command briefs" />
+        <StatCard label="Stored Executive Missions" value={scopedData ? summary.activeExecutiveMissions ?? missions.length : "Unavailable"} subtext="Stored mission packages; may include samples" />
+        <StatCard label="AI Confidence Percentage" value={brief ? pct(summary.aiConfidencePercentage) : "Unavailable"} subtext="Confidence across the active executive command brief" />
+        <StatCard label="Execution Risk Percentage" value={brief ? pct(summary.executionRiskPercentage) : "Unavailable"} subtext={`${summary.queuedApprovalActions || 0} queued approval actions`} />
       </div>
-      <CollapsibleSection id="cmd-map" title="National Operations Map" subtitle="Executive mission posture, attention states, and active operational zones." defaultOpen right={<Badge tone="active">National Live Layer</Badge>}>
+      <CollapsibleSection id="cmd-map" title="National Operations Map" subtitle="Executive mission posture, attention states, and active operational zones." defaultOpen right={<Badge tone="active">Stored Mission Evidence</Badge>}>
         <NationalOperationsMap
           missions={missions}
           timeline={timeline}
@@ -2551,29 +2456,29 @@ export default function ExecutiveAICommandPlatform() {
           <CollapsibleSection id="cmd-missions" title="Executive AI Mission Queue" subtitle="AI-generated mission packages that unify decision intelligence, predictive simulation, digital twin, and autonomous operations." defaultOpen right={<Badge tone="info">{missions.length} Executive Missions</Badge>}>
             {loading ? <EmptyState text="Loading Executive AI Command Platform..." /> : missions.length ? (
               <div className="vs-stack">
-                {missions.map((mission) => <MissionRow key={mission.id || mission.title} mission={mission} active={String(activeMission?.id) === String(mission.id)} onClick={() => setActiveMissionId(mission.id)} />)}
+                {missions.map((mission) => <MissionRow key={mission.id || mission.title} mission={mission} active={String(activeMission?.id) === String(mission.id)} onClick={() => { setActiveMissionId(mission.id); setMissionVisit(value => value + 1); }} />)}
               </div>
             ) : <EmptyState text="No executive AI missions are currently available." />}
           </CollapsibleSection>
-          <CollapsibleSection id="cmd-agents" title="Live AI Agents" subtitle="Specialized executive agents coordinating command recommendations with automatic 30-second refresh." defaultOpen={false} right={
+          <CollapsibleSection id="cmd-agents" title="Agent Status" subtitle="Specialized executive agents coordinating command recommendations with automatic 30-second refresh." defaultOpen={false} right={
               <div className="vs-chip-row">
                 <Badge
                   tone={
                     arr(
-                      data?.agents ||
-                        data?.ai_agents ||
-                        data?.agent_statuses
+                      scopedData?.agents ||
+                        scopedData?.ai_agents ||
+                        scopedData?.agent_statuses
                     ).length
                       ? "active"
                       : "info"
                   }
                 >
                   {arr(
-                    data?.agents ||
-                      data?.ai_agents ||
-                      data?.agent_statuses
+                    scopedData?.agents ||
+                      scopedData?.ai_agents ||
+                      scopedData?.agent_statuses
                   ).length
-                    ? "Live API"
+                    ? "Stored API status"
                     : "Derived Status"}
                 </Badge>
                 <Badge tone="active">{liveAgents.length} Agents</Badge>
@@ -2610,9 +2515,9 @@ export default function ExecutiveAICommandPlatform() {
             ) : <EmptyState text="No executive command brief is currently available." />}
           </CollapsibleSection>
           <CollapsibleSection id="cmd-reasoning" title="AI Decision Reasoning" subtitle="Why Executive AI elevated this action and which factors influenced the recommendation." defaultOpen right={<Badge tone="accent">Explainable AI</Badge>}>
-            <ReasoningPanel brief={brief} activeMission={activeMission} />
+            {brief ? <ReasoningPanel brief={brief} activeMission={activeMission} /> : <EmptyState text="No command brief is available for reasoning." />}
           </CollapsibleSection>
-          <CollapsibleSection title="Selected Mission Approval Queue" subtitle="Executive approval actions attached to the selected AI mission package." defaultOpen right={<Badge tone="info">{arr(activeMission?.actions).length} Approval Actions</Badge>}>
+          <CollapsibleSection id="cmd-approvals" title={activeMission ? `Mission review — ${activeMission.title}` : "Selected Mission Review"} subtitle="Stored actions for the selected mission. Approval and delegation are not connected to operational tasks." defaultOpen right={<Badge tone="info">{arr(activeMission?.actions).length} Approval Actions</Badge>}>
             {arr(activeMission?.actions).length ? <div className="vs-stack">{arr(activeMission.actions).map((action) => <ActionRow key={action.id || action.title} action={action} />)}</div> : <EmptyState text="No approval actions are currently attached to this mission." />}
           </CollapsibleSection>
           <CollapsibleSection id="cmd-timeline" title="Executive AI Command Feed" subtitle="Recent events and intelligence updates absorbed into the executive command platform." defaultOpen right={<Badge tone="accent">{timeline.length} Timeline Events</Badge>}>
@@ -2620,12 +2525,12 @@ export default function ExecutiveAICommandPlatform() {
           </CollapsibleSection>
         </div>
       </div>
-      <CollapsibleSection
+      {workspaceId && scopedData ? <CollapsibleSection
         id="cmd-ai-console"
         title="Executive Chief of Staff"
         subtitle="Text-first executive intelligence for leadership briefings, strategic analysis, specialist consultation, and coordinated decision support."
         defaultOpen
-        right={<Badge tone="active">Executive Intelligence Online</Badge>}
+        right={<Badge tone="info">Executive Consultation</Badge>}
       >
         <ExecutiveChiefOfStaffConsole
           agents={liveAgents}
@@ -2633,6 +2538,7 @@ export default function ExecutiveAICommandPlatform() {
           selectedAgentKey={selectedExecutiveAgent}
           setSelectedAgentKey={setSelectedExecutiveAgent}
           executiveContext={{
+            workspace_id: workspaceId,
             selected_state: selectedMapState,
             geographic_scope: selectedMapState || "National",
             national_readiness_percentage: readiness,
@@ -2642,7 +2548,7 @@ export default function ExecutiveAICommandPlatform() {
             mission_title: activeMission?.title || null,
           }}
         />
-      </CollapsibleSection>
+      </CollapsibleSection> : null}
       <BackToTopButton />
     </PageShell>
   );

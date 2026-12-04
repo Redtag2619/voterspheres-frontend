@@ -1,9 +1,9 @@
 import React from "react";
+import { jumpToExecutiveSection } from "../../lib/executiveSectionNavigation.js";
 
 export default function ExecutivePageNav({ sections = [], title = "Page Navigation", align = "left", compact = false, className = "" }) {
   function scrollToSection(id) {
-    if (!id || typeof document === "undefined") return;
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    jumpToExecutiveSection(id);
   }
 
   const safeSections = Array.isArray(sections) ? sections.filter((s) => s?.id && s?.label) : [];
