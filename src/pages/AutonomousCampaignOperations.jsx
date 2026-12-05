@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useWorkspace } from "../context/WorkspaceContext.jsx";
 import {
   fetchAutonomousCampaignOperations,
-  seedAutonomousCampaignOperations,
-  generateAutonomousOperationPlan,
 } from "../api/autonomousCampaignOperationsApi";
 
 import PageShell from "../components/ui/PageShell";
@@ -23,7 +22,7 @@ function number(value, fallback = 0) {
 }
 
 function pct(value) {
-  return `${Math.round(number(value))}%`;
+  return value == null ? "Not reported" : `${Math.round(number(value))}%`;
 }
 
 function labelize(value = "") {
@@ -57,6 +56,11 @@ function ScoreCard({ title, value, subtitle, inverse = false }) {
   );
 }
 
+function planCreatedLabel(value) {
+  if (!value) return "Not reported";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Not reported" : date.toLocaleString();
+}
 function PlanRow({ plan, active, onClick }) {
   return (
     <button
@@ -65,17 +69,16 @@ function PlanRow({ plan, active, onClick }) {
       onClick={onClick}
     >
       <ResponsiveRow
-        title={plan.title}
-        subtitle={plan.executive_summary || plan.recommendation || "Autonomous operations plan requires executive review."}
+        title={`${plan.title || "Untitled plan"} — Plan #${plan.id}`}
+        subtitle={`Created: ${planCreatedLabel(plan.created_at)} · ${plan.executive_summary || plan.recommendation || "No stored summary."}`}
         meta={[
           { label: "Plan Type", value: labelize(plan.plan_type) },
           { label: "Geographic Scope", value: plan.state_name || plan.geographic_scope || "National Coverage" },
           { label: "Automation Readiness Percentage", value: pct(plan.automation_readiness_percentage) },
           { label: "Operational Impact Percentage", value: pct(plan.impact_percentage) },
-          { label: "Execution Risk Percentage", value: pct(plan.risk_percentage) },
-          { label: "Executive Status", value: labelize(plan.status || "pending approval") },
         ]}
       />
+      <div className="auto-plan-identity">Risk: {pct(plan.risk_percentage)} · Status: {labelize(plan.status || "not reported")}</div>
     </button>
   );
 }
@@ -150,70 +153,46 @@ function PlaybookRow({ playbook }) {
 }
 
 export default function AutonomousCampaignOperations() {
+  const { activeWorkspace, activeWorkspaceId, loadingWorkspaces } = useWorkspace();
+  const workspaceId = !loadingWorkspaces && activeWorkspace && String(activeWorkspace.id) === String(activeWorkspaceId) ? activeWorkspaceId : null;
+  const loadVersion = useRef(0);
+  const reviewRef = useRef(null);
+  const [planVisit, setPlanVisit] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    if (!planVisit) return;
+    reviewRef.current?.focus({ preventScroll: true });
+    reviewRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [planVisit]);
   const [data, setData] = useState(null);
   const [activePlanId, setActivePlanId] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [seedLoading, setSeedLoading] = useState(false);
-  const [generateLoading, setGenerateLoading] = useState(false);
-  const [message, setMessage] = useState("");
-
-  async function loadData() {
-    setLoading(true);
-    setMessage("");
-
-    const result = await fetchAutonomousCampaignOperations(1);
-    setData(result);
-
-    const plans = arr(result.plans);
-    setActivePlanId((current) => {
-      if (current && plans.some((item) => String(item.id) === String(current))) return current;
-      return plans[0]?.id || null;
-    });
-
-    setLoading(false);
-  }
-
-  async function handleSeed() {
-    setSeedLoading(true);
-    const result = await seedAutonomousCampaignOperations(1);
-    setMessage(result?.ok ? "Autonomous Campaign Operations seeded successfully." : "Seed endpoint unavailable. Fallback operations remain active.");
-    await loadData();
-    setSeedLoading(false);
-  }
-
-  async function handleGeneratePlan() {
-    setGenerateLoading(true);
-
-    const result = await generateAutonomousOperationPlan(
-      {
-        title: "Autonomous Executive Operations Plan",
-        plan_type: "autonomous_campaign_operations",
-        geographic_scope: "National Coverage",
-        priority: "medium",
-        confidence_percentage: 82,
-        impact_percentage: 78,
-        risk_percentage: 34,
-        automation_readiness_percentage: 76,
-        executive_summary: "Autonomous operations generated a new executive-ready operations plan.",
-        recommendation: "Review the plan and approve Command Center task conversion when ready.",
-        source_modules: ["Autonomous Campaign Operations", "National Political Digital Twin"],
-      },
-      1
-    );
-
-    setMessage(result?.ok ? "Autonomous operations plan generated." : "Generate endpoint unavailable. Fallback operations remain active.");
-    await loadData();
-    setGenerateLoading(false);
-  }
-
+  const loadData = useCallback(async () => {
+    const version = ++loadVersion.current;
+    if (!workspaceId) { setData(null); setLoading(false); setLoadError(""); return; }
+    setLoading(true); setLoadError("");
+    try {
+      const result = await fetchAutonomousCampaignOperations(workspaceId);
+      if (version !== loadVersion.current) return;
+      setData(result);
+      const rows = arr(result.plans);
+      setActivePlanId(current => rows.some(item => String(item.id) === String(current)) ? current : rows[0]?.id ?? null);
+    } catch (error) {
+      if (version !== loadVersion.current) return;
+      setData(null); setActivePlanId(null);
+      setLoadError(error?.response?.data?.error || error?.message || "Operations data unavailable.");
+    } finally { if (version === loadVersion.current) setLoading(false); }
+  }, [workspaceId]);
   useEffect(() => {
+    setData(null); setActivePlanId(null);
     loadData();
-  }, []);
-
-  const plans = arr(data?.plans);
-  const alerts = arr(data?.alerts);
-  const playbooks = arr(data?.playbooks);
-  const summary = data?.summary || {};
+    return () => { loadVersion.current++; };
+  }, [loadData]);
+  const scopedData = data && String(data.workspace_id) === String(workspaceId) ? data : null;
+  const plans = arr(scopedData?.plans);
+  const alerts = arr(scopedData?.alerts);
+  const playbooks = arr(scopedData?.playbooks);
+  const summary = scopedData?.summary || {};
 
   const activePlan = useMemo(() => {
     return plans.find((item) => String(item.id) === String(activePlanId)) || plans[0] || null;
@@ -223,11 +202,11 @@ export default function AutonomousCampaignOperations() {
     <PageShell
       eyebrow="Autonomous Campaign Operations"
       title="Autonomous Campaign Operations"
-      description="An executive operations module that converts intelligence signals, digital twin movement, predictive simulations, and decision recommendations into approval-ready campaign execution plans."
-      demo={String(data?.source || "").includes("fallback")}
-      demoText="Fallback autonomous operations intelligence is active while the live API is unavailable."
+      description="Review stored campaign operations plans, their reported metrics, and linked task records."
+
     >
       <style>{`
+        .auto-plan-identity{margin-top:10px;line-height:1.6;font-size:12px;white-space:normal;overflow-wrap:anywhere;color:var(--vs-text-muted,#94a3b8)}
         .auto-toolbar {
           display: flex;
           justify-content: space-between;
@@ -429,23 +408,17 @@ export default function AutonomousCampaignOperations() {
 
       <div className="auto-toolbar">
         <div className="vs-chip-row">
-          <Badge tone={String(data?.source || "").includes("fallback") ? "warning" : "active"}>
-            {String(data?.source || "").includes("fallback") ? "Fallback Autonomous Operations" : "Live Autonomous Operations API"}
-          </Badge>
-          <Badge tone="accent">Executive Approval Layer</Badge>
-          <Badge tone="info">Command Center Ready</Badge>
+          <Badge tone={scopedData ? "info" : "warning"}>{scopedData ? "Stored Operations Records" : "Operations data not loaded"}</Badge>
+          <Badge tone="accent">Stored Plan Review</Badge>
+          <Badge tone="info">Task Records</Badge>
         </div>
 
         <div className="auto-toolbar-actions">
-          <button type="button" className="vs-button vs-button-secondary" onClick={loadData} disabled={loading}>
+          <button type="button" className="vs-button vs-button-secondary" onClick={loadData} disabled={loading || !workspaceId}>
             {loading ? "Refreshing Operations..." : "Refresh Operations"}
           </button>
-          <button type="button" className="vs-button vs-button-primary" onClick={handleSeed} disabled={seedLoading}>
-            {seedLoading ? "Seeding Operations..." : "Seed Operations"}
-          </button>
-          <button type="button" className="vs-button vs-button-secondary" onClick={handleGeneratePlan} disabled={generateLoading}>
-            {generateLoading ? "Generating Plan..." : "Generate Plan"}
-          </button>
+          <button type="button" className="vs-button vs-button-secondary" disabled title="Sample seeding is disabled. Existing records are preserved.">Sample seeding unavailable</button>
+          <button type="button" className="vs-button vs-button-secondary" disabled title="This endpoint created fixed templates, not AI-generated plans.">Template generation unavailable</button>
           <Link className="vs-button vs-button-secondary" to="/national-political-digital-twin">
             National Digital Twin
           </Link>
@@ -455,19 +428,21 @@ export default function AutonomousCampaignOperations() {
         </div>
       </div>
 
-      {message ? <div className="vs-banner">{message}</div> : null}
+      {!workspaceId ? <div className="vs-banner" role="status">{loadingWorkspaces ? "Loading workspaces…" : "Select an available workspace to review operations."}</div> : null}
+      {loadError ? <div className="vs-banner vs-banner-danger" role="alert">{loadError}</div> : null}
+      <div className="vs-banner">Existing records may include sample or repeated template plans. Every record is preserved and identified separately; reported percentages are not independently verified live measurements.</div>
 
       <div className="vs-grid-4">
-        <StatCard label="Active Autonomous Operation Plans" value={summary.activeOperationPlans || plans.length || 0} subtext="Executive-ready operation plans generated from intelligence signals" />
-        <StatCard label="Queued Autonomous Tasks" value={summary.queuedAutonomousTasks || 0} subtext="Tasks ready for Command Center conversion" />
-        <StatCard label="Average Automation Readiness Percentage" value={pct(summary.averageAutomationReadinessPercentage)} subtext="Average readiness across active autonomous plans" />
-        <StatCard label="Average Execution Risk Percentage" value={pct(summary.averageExecutionRiskPercentage)} subtext={`${summary.highPriorityAlerts || alerts.length || 0} high priority autonomous alerts`} />
+        <StatCard label="Stored Operation Plans" value={scopedData ? summary.activeOperationPlans ?? plans.length : "Unavailable"} subtext="Individual stored records, including repeated templates" />
+        <StatCard label="Queued Autonomous Tasks" value={scopedData ? summary.queuedAutonomousTasks ?? 0 : "Unavailable"} subtext="Stored queued task records; no automatic conversion" />
+        <StatCard label="Average Automation Readiness Percentage" value={scopedData && plans.length ? pct(summary.averageAutomationReadinessPercentage) : "Not reported"} subtext="Average readiness across active autonomous plans" />
+        <StatCard label="Average Execution Risk Percentage" value={scopedData && plans.length ? pct(summary.averageExecutionRiskPercentage) : "Not reported"} subtext={`${summary.highPriorityAlerts ?? 0} high priority autonomous alerts`} />
       </div>
 
       <div className="auto-layout">
         <SectionCard
           title="Autonomous Operations Plan Queue"
-          subtitle="AI-generated campaign execution plans awaiting executive review, approval, or Command Center conversion."
+          subtitle="Stored plan history. Identical titles can represent different records; use plan ID and creation time to distinguish them."
           right={<Badge tone="info">{plans.length} Operation Plans</Badge>}
         >
           {loading ? (
@@ -479,7 +454,7 @@ export default function AutonomousCampaignOperations() {
                   key={plan.id || plan.title}
                   plan={plan}
                   active={String(activePlan?.id) === String(plan.id)}
-                  onClick={() => setActivePlanId(plan.id)}
+                  onClick={() => { setActivePlanId(plan.id); setPlanVisit(value => value + 1); }}
                 />
               ))}
             </div>
@@ -488,11 +463,11 @@ export default function AutonomousCampaignOperations() {
           )}
         </SectionCard>
 
-        <div className="vs-stack">
+        <div className="vs-stack" ref={reviewRef} tabIndex={-1} style={{ scrollMarginTop: 180 }} role="region" aria-label="Selected autonomous plan">
           <SectionCard
-            title="Executive Autonomous Operations Command View"
-            subtitle="Selected autonomous operations plan with full percentage scoring, source traceability, and execution queue."
-            right={<Badge tone={tone(activePlan?.status || activePlan?.priority)}>{labelize(activePlan?.status || "pending approval")}</Badge>}
+            title={activePlan ? `Plan #${activePlan.id} — ${activePlan.title}` : "Executive Autonomous Operations Command View"}
+            subtitle={activePlan ? `Created: ${planCreatedLabel(activePlan.created_at)} · Selected stored plan and its linked tasks.` : "Choose a stored plan to review its linked tasks."}
+            right={activePlan ? <Badge tone={tone(activePlan.status || activePlan.priority)}>{labelize(activePlan.status || "not reported")}</Badge> : null}
           >
             {activePlan ? (
               <div className="vs-stack">
@@ -522,8 +497,8 @@ export default function AutonomousCampaignOperations() {
           </SectionCard>
 
           <SectionCard
-            title="Command Center Task Conversion Queue"
-            subtitle="Autonomous tasks that can be reviewed and converted into Command Center execution work."
+            title="Selected Plan Task Records"
+            subtitle="Tasks linked to the selected plan. No approval or Command Center conversion is performed here."
             right={<Badge tone="info">{arr(activePlan?.tasks).length} Queued Tasks</Badge>}
           >
             {arr(activePlan?.tasks).length ? (
