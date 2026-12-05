@@ -1,4 +1,5 @@
-import {useWorkflowFilters, useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
+import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
+import {useCandidateCycleFilters} from "../hooks/useCandidateCycleFilters.js";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -896,7 +897,7 @@ export default function Candidates() {
   const [states, setStates] = useState([]);
   const [offices, setOffices] = useState([]);
   const [parties, setParties] = useState([]);
-  const [filters, setFilters] = useWorkflowFilters(initialFilters);
+  const [filters, setFilters] = useCandidateCycleFilters(initialFilters);
 
   const [lockDraft, setLockDraft] = useState({ admin_locked: false, locked_fields: {} });
   const [editDraft, setEditDraft] = useState({});
@@ -1007,17 +1008,7 @@ export default function Candidates() {
     };
   }, [filters.state, filters.party, filters.office]);
 
-  useEffect(() => {
-    const next = new URLSearchParams(window.location.search);
-    next.set("cycle", filters.cycle);
-    if (filters.q) next.set("q", filters.q); else next.delete("q");
-    next.set("state", filters.state || "");
-    next.set("office", filters.office || "");
-    next.set("party", filters.party || "");
-    if (targetCandidateName) next.set("candidate", targetCandidateName);
-    if (battlegroundContext) next.set("context", battlegroundContext);
-    if (next.toString() !== window.location.search.slice(1)) setSearchParams(next, { replace: true });
-  }, [filters, targetCandidateName, battlegroundContext, setSearchParams]);
+
 
   useEffect(() => {
     let active = true;
@@ -1699,7 +1690,7 @@ export default function Candidates() {
         </div>
 
         <div className="vs-inline-actions" style={{ marginTop: "1rem", display: "flex", gap: "10px", flexWrap: "wrap" }}>
-          <button type="button" className="vs-button vs-button-secondary" onClick={() => { setFilters({ cycle: filters.cycle, q: "", state: "", office: "", party: "" }); navigate("/candidates"); }}>
+          <button type="button" className="vs-button vs-button-secondary" onClick={() => { setFilters({ cycle: filters.cycle, q: "", state: "", office: "", party: "" }); }}>
             Reset Command Filters
           </button>
 
@@ -1721,7 +1712,7 @@ export default function Candidates() {
           {loadingList || loadingIntel ? (
             <EmptyState text="Loading candidates and intelligence scores..." />
           ) : !candidates.length ? (
-            <EmptyState text="No candidates found for the current filters." />
+            <EmptyState text={`No candidate records are available for ${filters.cycle} with these filters. Future-cycle candidates appear after their records are imported.`} />
           ) : (
             <ShowMoreList
               items={candidates}
@@ -1816,7 +1807,7 @@ export default function Candidates() {
                   ) : null}
                 </SectionCard>
                 </div>
-                
+
                 <div id="candidate-relationships-section" className="candidate-section-anchor">
                 <RelationshipIntelligenceCard
                   graph={relationshipGraph}
