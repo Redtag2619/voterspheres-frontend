@@ -8,6 +8,7 @@ import StatCard from "../components/ui/StatCard";
 import Badge from "../components/ui/Badge";
 import EmptyState from "../components/ui/EmptyState";
 import ResponsiveRow from "../components/ui/ResponsiveRow";
+import ReportRecommendations from "../components/reports/ReportRecommendations";
 import ExecutivePageNav from "../components/ui/ExecutivePageNav";
 import CollapsibleSection from "../components/ui/CollapsibleSection";
 import BackToTopButton from "../components/ui/BackToTopButton";
@@ -183,25 +184,6 @@ function SelectedReportBrief({ selectedReport, recommendations, signals }) {
         <div><span>Recommendations</span><b>{recommendations.length}</b></div>
         <div><span>Signals</span><b>{signals.length}</b></div>
       </div>
-    </div>
-  );
-}
-
-function RecommendationRow({ item }) {
-  const text = typeof item === "string" ? item : item.title || item.action || item.recommendation || item.detail || "Recommended action";
-  return (
-    <div className="report-row">
-      <ResponsiveRow
-        title={clean(text)}
-        subtitle={clean(item?.why || item?.summary || item?.description || "Review this recommended action.")}
-        meta={[
-          { label: "Type", value: item?.priority || item?.category || item?.type || "Recommendation" },
-          { label: "Owner", value: item?.owner || "Executive Team" },
-          { label: "State", value: item?.state || "National" },
-          { label: "Status", value: item?.status || "Open" },
-        ]}
-        right={<Badge tone="accent">Action</Badge>}
-      />
     </div>
   );
 }
@@ -716,17 +698,7 @@ export default function IntelligenceReports() {
           defaultOpen={false}
           right={<Badge tone="accent">{recommendations.length}</Badge>}
         >
-          {!recommendations.length ? (
-            <EmptyState text="No recommended actions in the selected report." />
-          ) : (
-            <ShowMoreList
-              items={recommendations}
-              initialCount={8}
-              showAllLabel={(count) => `Show All ${count} Recommendations`}
-              className="reports-stack"
-              renderItem={(item) => <RecommendationRow item={item} />}
-            />
-          )}
+          <ReportRecommendations key={selectedReport?.id || "none"} report={selectedReport} />
         </CollapsibleSection>
 
         <CollapsibleSection
