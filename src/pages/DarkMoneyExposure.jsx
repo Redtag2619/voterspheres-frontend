@@ -1,3 +1,4 @@
+import {evidenceDate,candidateAssociations} from "../lib/committeeEvidenceDisplay.js";
 import {useWorkflowField} from "../context/WorkflowScopeContext.jsx";
 import {useElectionCycle} from "../lib/useElectionCycle.js";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
@@ -165,15 +166,7 @@ const compactMoney = (value) => new Intl.NumberFormat("en-US", {
 
 
 
-const date = (value) => value
-
-
-
-  ? new Date(value).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
-
-
-
-  : "Not reported";
+const date = evidenceDate;
 
 
 
@@ -691,6 +684,7 @@ export default function DarkMoneyExposure() {
 
 
 
+  const selectedReview = Boolean(selected?.evidence_review_required || profile?.evidence_review_required || relationships.some(row=>row.evidence_review_required));
   const selectedAmount = relationships.reduce((total, row) => total + number(row.total_amount), 0);
 
 
@@ -831,7 +825,7 @@ export default function DarkMoneyExposure() {
 
 
 
-        <StatCard label="Mapped Money Flow" value={compactMoney(summary.total_amount)} helper="Consultant-related reported activity" />
+        <StatCard label="Mapped Money Flow" value={summary.evidence_review_required?"Review required":compactMoney(summary.total_amount)} helper="Consultant-related activity; repeated source payloads require review" />
 
 
 
@@ -986,19 +980,19 @@ export default function DarkMoneyExposure() {
 
 
 
-              <div><span>Relationships</span><strong>{relationships.length.toLocaleString()}</strong></div>
+              <div><span>Evidence groups</span><strong>{relationships.length.toLocaleString()}</strong></div>
 
 
 
-              <div><span>Mapped flow</span><strong>{compactMoney(selectedAmount || selected.total_amount)}</strong></div>
+              <div><span>Mapped flow</span><strong>{selectedReview?"Review required":compactMoney(selectedAmount || selected.total_amount)}</strong></div>
 
 
 
-              <div><span>Transactions</span><strong>{selectedTransactions.toLocaleString()}</strong></div>
+              <div><span>Transactions</span><strong>{selectedReview?"Review required":selectedTransactions.toLocaleString()}</strong></div>
 
 
 
-              <div><span>Exposure score</span><strong>{number(selected.exposure_score)}/100</strong></div>
+              <div><span>Exposure score</span><strong>{selectedReview?"Review required":`${number(selected.exposure_score)}/100`}</strong></div>
 
 
 
@@ -1010,6 +1004,7 @@ export default function DarkMoneyExposure() {
 
 
 
+            {selectedReview?<div className="dm-error" role="status">{profile?.evidence_review_note || "Matching source payloads require review. Totals and scores are withheld."}</div>:null}
             <div className="dm-relationships">
 
 
@@ -1030,15 +1025,15 @@ export default function DarkMoneyExposure() {
 
 
 
-                    <div><dt>Candidate</dt><dd>{row.candidate_name || "Not linked"}</dd></div>
+                    <div><dt>Candidate</dt><dd>{candidateAssociations(row)}</dd></div>
 
 
 
-                    <div><dt>State / party</dt><dd>{[row.state || row.consultant_state, row.party].filter(Boolean).join(" • ") || "Not reported"}</dd></div>
+                    <div><dt>Candidate state / party</dt><dd>{[row.candidate_state, row.candidate_party].filter(Boolean).join(" • ") || "Not reported"}</dd></div>
 
 
 
-                    <div><dt>Transactions</dt><dd>{number(row.transaction_count).toLocaleString()}</dd></div>
+                    <div><dt>Stored transaction count</dt><dd>{number(row.transaction_count).toLocaleString()}{row.evidence_copy_count>1?` per copy · ${row.evidence_copy_count} stored copies`:""}</dd></div>
 
 
 
@@ -1050,6 +1045,7 @@ export default function DarkMoneyExposure() {
 
 
 
+                  {row.evidence_copy_count>1?<p>Repeated source payload: {row.evidence_copy_count} stored rows grouped for review. This does not establish a unique payment. Source row IDs: {(row.evidence_source_row_ids||[]).join(", ")}</p>:null}
                   {row.purpose ? <p>{row.purpose}</p> : null}
 
 
@@ -1181,7 +1177,7 @@ export default function DarkMoneyExposure() {
 
 
 
-                      { label: "Money flow", value: money(row.total_amount) },
+                      { label: "Money flow", value: row.evidence_review_required?"Review required":money(row.total_amount) },
 
 
 
@@ -1205,7 +1201,7 @@ export default function DarkMoneyExposure() {
 
 
 
-                    right={<div className="dm-score"><strong>{number(row.exposure_score)}/100</strong><Badge tone={tierTone(row.exposure_tier || row.severity)}>{row.exposure_tier || row.severity || "review"}</Badge></div>}
+                    right={<div className="dm-score"><strong>{row.evidence_review_required?"Review required":`${number(row.exposure_score)}/100`}</strong><Badge tone={tierTone(row.exposure_tier || row.severity)}>{row.exposure_tier || row.severity || "review"}</Badge></div>}
 
 
 
@@ -1269,7 +1265,7 @@ export default function DarkMoneyExposure() {
 
 
 
-                  <span>{index + 1}</span><div><strong>{row.committee_name}</strong><small>{compactMoney(row.total_amount)} mapped flow</small></div><Badge tone={tierTone(row.exposure_tier)}>{number(row.exposure_score)}/100</Badge>
+                  <span>{index + 1}</span><div><strong>{row.committee_name}</strong><small>{row.evidence_review_required?"Mapped flow requires review":`${compactMoney(row.total_amount)} mapped flow`}</small></div><Badge tone={tierTone(row.exposure_tier)}>{row.evidence_review_required?"Review required":`${number(row.exposure_score)}/100`}</Badge>
 
 
 
