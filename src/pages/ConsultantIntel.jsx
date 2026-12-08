@@ -34,11 +34,12 @@ function statusTone(value) {
 }
 
 function safeUrl(value) {
-  if (!value) return "";
-  const next = String(value).trim();
-  if (!next) return "";
-  if (next.startsWith("http://") || next.startsWith("https://")) return next;
-  return `https://${next}`;
+  const text = String(value || "").trim();
+  if (!text) return "";
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+  } catch { return ""; }
 }
 
 function joinText(values = []) {
@@ -144,13 +145,22 @@ function ConsultantCard({ consultant, expanded, loadingProfile, enrichingContact
   const contactConfidence = Number(mergedConsultant.contact_confidence || 0);
 
   return (
-    <div className="vs-card-muted" style={{ padding: 14, display: "grid", gap: 12 }}>
-      <button type="button" onClick={onToggle} style={{ appearance: "none", border: 0, background: "transparent", padding: 0, textAlign: "left", cursor: "pointer", display: "grid", gap: 10 }}>
+    <article className="vs-card-muted" style={{ padding: 16, minWidth: 0, overflowWrap: "anywhere", display: "grid", gap: 10 }}>
+      <h3 style={{margin:0}}>{name}</h3>
+      <div>{mergedConsultant.category || "Specialty not reported"} · {mergedConsultant.state || "Location not assigned"}</div>
+      {mergedConsultant.services ? <div>{mergedConsultant.services}</div> : null}
+      <div>{website ? <a href={website} target="_blank" rel="noreferrer">Listed website</a> : <small>Website not reported</small>}</div>
+      {email ? <div>Listed business email: <a href={`mailto:${email}`}>{email}</a></div> : null}
+      {phone ? <div>Listed business phone: <a href={`tel:${String(phone).replace(/[^+\d]/g, "")}`}>{phone}</a></div> : null}
+      <small>Contact {contactStatus} · Source: {mergedConsultant.contact_source || mergedConsultant.source || "Not reported"}</small>
+      {safeUrl(mergedConsultant.contact_source_url) ? <a href={safeUrl(mergedConsultant.contact_source_url)} target="_blank" rel="noreferrer">Contact source</a> : null}
+      <small>Imported consultant record. Listed contacts and historical relationships do not establish current availability or current clients.</small>
+      <button type="button" aria-expanded={expanded} onClick={onToggle} style={{ appearance: "none", border: 0, background: "transparent", padding: 0, textAlign: "left", cursor: "pointer", display: "grid", gap: 10 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ minWidth: 0 }}>
-            <div style={{ color: "var(--vs-text)", fontWeight: 900, fontSize: 16 }}>{name}</div>
+            <div style={{ color: "var(--vs-text)", fontWeight: 900, fontSize: 14 }}>FEC details and candidate relationships</div>
             <div style={{ color: "var(--vs-text-muted)", fontSize: 12, marginTop: 4 }}>
-              {joinText([mergedConsultant.category || "Political Consulting", mergedConsultant.state || "National"])}
+              {joinText([mergedConsultant.category || "Political Consulting", mergedConsultant.state || "Location not assigned"])}
             </div>
           </div>
 
@@ -231,7 +241,7 @@ function ConsultantCard({ consultant, expanded, loadingProfile, enrichingContact
           </SectionCard>
         </div>
       ) : null}
-    </div>
+    </article>
   );
 }
 
@@ -462,8 +472,8 @@ export default function ConsultantIntel() {
 
       {loading ? <EmptyState text="Loading consultant intelligence..." /> : (
         <div className="vs-stack">
-          <SectionCard title="Consultant Network" subtitle="One card per consultant. Expand a consultant to see contact enrichment details and candidate relationships." right={<Badge tone="info">{visibleConsultants.length} consultants shown</Badge>}>
-            <div className="vs-stack">
+          <SectionCard title="Consultant Network" subtitle="Firm and contact cards for every specialty. Expand a card for existing FEC details and candidate relationships." right={<Badge tone="info">{visibleConsultants.length} consultants shown</Badge>}>
+            <div className="vs-grid-2" style={{alignItems:"start"}}>
               {visibleConsultants.length ? visibleConsultants.map((consultant) => {
                 const id = getConsultantId(consultant);
                 return (
