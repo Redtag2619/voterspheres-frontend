@@ -1,3 +1,4 @@
+import {EMPTY_CONSULTANT_FILTERS,consultantFilterOptions,filterConsultants,filterConsultantPanel,hasConsultantFilters} from "../lib/consultantIntelFilters.js";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
@@ -250,7 +251,7 @@ function OverlapPanel({ overlaps = [] }) {
               <Badge tone="info">{money(item.total_amount)}</Badge>
             </div>
           </div>
-        )) : <EmptyState text="No overlap risks detected yet." />}
+        )) : <EmptyState text="No overlap records in the current loaded results." />}
       </div>
     </SectionCard>
   );
@@ -273,7 +274,7 @@ function ExposurePanel({ exposure = [] }) {
               <Badge tone="warning">Confidence {item.confidence || 0}</Badge>
             </div>
           </div>
-        )) : <EmptyState text="No opposition exposure records available." />}
+        )) : <EmptyState text="No opposition exposure records in the current loaded results." />}
       </div>
     </SectionCard>
   );
@@ -290,6 +291,7 @@ export default function ConsultantIntel() {
   const [overlaps, setOverlaps] = useState([]);
   const [exposure, setExposure] = useState([]);
   const [expandedId, setExpandedId] = useState(null);
+  const [filters,setFilters] = useState(()=>({...EMPTY_CONSULTANT_FILTERS}));
   const [profilesById, setProfilesById] = useState({});
   const [profileLoadingById, setProfileLoadingById] = useState({});
   const [contactLoadingById, setContactLoadingById] = useState({});
@@ -379,6 +381,16 @@ export default function ConsultantIntel() {
   const highRiskCount = useMemo(() => Number(summary.high_exposure || 0) + Number(summary.watch_closely || 0), [summary]);
   const consultants = useMemo(() => mergeConsultantLists(rankings, battlegrounds, dashboard?.top_influence, dashboard?.top_exposure), [rankings, battlegrounds, dashboard]);
 
+  const filterOptions = useMemo(()=>consultantFilterOptions(consultants),[consultants]);
+  const visibleConsultants = useMemo(()=>filterConsultants(consultants,filters),[consultants,filters]);
+  const filtersActive = hasConsultantFilters(filters);
+  const visibleOverlaps = useMemo(()=>filterConsultantPanel(overlaps,visibleConsultants,filtersActive),[overlaps,visibleConsultants,filtersActive]);
+  const visibleExposure = useMemo(()=>filterConsultantPanel(exposure,visibleConsultants,filtersActive),[exposure,visibleConsultants,filtersActive]);
+  function updateFilter(key,value){setFilters(current=>({...current,[key]:value}));}
+  useEffect(()=>{
+    if(expandedId!==null&&!visibleConsultants.some(row=>String(getConsultantId(row))===String(expandedId)))setExpandedId(null);
+  },[visibleConsultants,expandedId]);
+
   return (
     <PageShell
       eyebrow="Consultant Intelligence"
@@ -389,6 +401,7 @@ export default function ConsultantIntel() {
     >
       {error ? <div className="vs-banner" style={{ borderColor: "#fecaca", background: "#fef2f2", color: "#b91c1c" }}>{error}</div> : null}
 
+      <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Dashboard summary below is unfiltered. Search and dropdowns apply to the loaded network and matching consultant IDs in the relationship panels.</p>
       <div className="vs-grid-4">
         <StatCard label="FEC Consultants" value={summary.fec_consultants || 0} subtext="Imported from disbursements" />
         <StatCard label="Avg Influence" value={summary.avg_influence || 0} subtext="Network scoring" />
@@ -409,11 +422,31 @@ export default function ConsultantIntel() {
         <div className="vs-banner">Consultant intelligence is powered by FEC Schedule B disbursements, consultant-candidate mappings, contact enrichment, relationship density, battleground footprint, and overlap detection.</div>
       </SectionCard>
 
+      <SectionCard title="Search Consultant Network" subtitle="Search loaded consultant and firm names. State refers to the consultant’s listed location; specialty and contact status use reported fields.">
+        <style>{`
+          .vs-consultant-filters{display:grid;grid-template-columns:minmax(220px,2fr) repeat(3,minmax(140px,1fr)) auto;gap:12px;align-items:end}
+          .vs-consultant-filters label{display:grid;gap:6px;font-size:12px;color:var(--vs-text-muted);min-width:0}
+          .vs-consultant-filters input,.vs-consultant-filters select{width:100%;min-width:0;min-height:42px;padding:9px 11px;border-radius:10px;border:1px solid rgba(148,163,184,.3);background:var(--vs-panel-bg,#111827);color:var(--vs-text,#f8fafc)}
+          .vs-consultant-filters input:focus-visible,.vs-consultant-filters select:focus-visible{outline:2px solid #fb923c;outline-offset:2px}
+          @media(max-width:1100px){.vs-consultant-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+          @media(max-width:600px){.vs-consultant-filters{grid-template-columns:minmax(0,1fr)}}
+        `}</style>
+        <div className="vs-consultant-filters" role="search" aria-label="Search consultant intelligence">
+          <label htmlFor="consultant-name-search">Consultant or firm<input id="consultant-name-search" type="search" value={filters.search} onChange={event=>updateFilter('search',event.target.value)} placeholder="Search consultant or firm name" /></label>
+          <label htmlFor="consultant-state-filter">Consultant state<select id="consultant-state-filter" value={filters.state} onChange={event=>updateFilter('state',event.target.value)}><option value="">All states / locations</option>{filterOptions.state.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+          <label htmlFor="consultant-category-filter">Specialty / category<select id="consultant-category-filter" value={filters.category} onChange={event=>updateFilter('category',event.target.value)}><option value="">All specialties</option>{filterOptions.category.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+          <label htmlFor="consultant-contact-filter">Contact status<select id="consultant-contact-filter" value={filters.contact} onChange={event=>updateFilter('contact',event.target.value)}><option value="">All contact statuses</option>{filterOptions.contact.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+          <button type="button" className="vs-button vs-button-secondary" onClick={()=>setFilters({...EMPTY_CONSULTANT_FILTERS})} disabled={!filtersActive}>Clear filters</button>
+        </div>
+        <p role="status" aria-live="polite" style={{color:"var(--vs-text-muted)",fontSize:12}}>{loading?'Loading consultant results…':`${visibleConsultants.length} of ${consultants.length} loaded consultants match. ${visibleOverlaps.length} overlap records; ${visibleExposure.length} opposition records shown.`}</p>
+        <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Loaded results are limited by the API: up to 50 records per ranking request and 25 per relationship-panel request. This is not a search of the full national directory. {filtersActive?'Relationship panels include only matched consultant IDs; names alone are not used to link records.':''}</p>
+      </SectionCard>
+
       {loading ? <EmptyState text="Loading consultant intelligence..." /> : (
         <div className="vs-stack">
-          <SectionCard title="Consultant Network" subtitle="One card per consultant. Expand a consultant to see contact enrichment details and candidate relationships." right={<Badge tone="info">{consultants.length} consultants shown</Badge>}>
+          <SectionCard title="Consultant Network" subtitle="One card per consultant. Expand a consultant to see contact enrichment details and candidate relationships." right={<Badge tone="info">{visibleConsultants.length} consultants shown</Badge>}>
             <div className="vs-stack">
-              {consultants.length ? consultants.map((consultant) => {
+              {visibleConsultants.length ? visibleConsultants.map((consultant) => {
                 const id = getConsultantId(consultant);
                 return (
                   <ConsultantCard
@@ -429,17 +462,16 @@ export default function ConsultantIntel() {
                     onEnrichContact={() => enrichContactForConsultant(consultant)}
                   />
                 );
-              }) : <EmptyState text="No consultant records found." />}
+              }) : <EmptyState text={filtersActive?"No loaded consultants match these filters. Clear filters or adjust your search.":"No consultant records found."} />}
             </div>
           </SectionCard>
 
           <div className="vs-grid-2" style={{ alignItems: "start" }}>
-            <OverlapPanel overlaps={overlaps} />
-            <ExposurePanel exposure={exposure} />
+            <OverlapPanel overlaps={visibleOverlaps} />
+            <ExposurePanel exposure={visibleExposure} />
           </div>
         </div>
       )}
     </PageShell>
   );
 }
-
