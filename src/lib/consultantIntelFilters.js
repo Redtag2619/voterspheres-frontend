@@ -11,7 +11,7 @@ function field(row,key) {
 }
 export function consultantFilterOptions(rows=[]) {
  return Object.fromEntries(['state','category','contact'].map(key=>{
-  const values=new Map();
+  const values=new Map(key==='category' ? [['direct mail','Direct Mail']] : []);
   for(const row of rows){const value=field(row,key);if(!values.has(folded(value)))values.set(folded(value),value);}
   return [key,[...values.values()].sort((a,b)=>a.localeCompare(b))];
  }));
