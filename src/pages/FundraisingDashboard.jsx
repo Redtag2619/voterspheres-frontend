@@ -1,3 +1,5 @@
+import PacCoverageNotice from "../components/finance/PacCoverageNotice";
+import {pacShareLabel} from "../lib/pacCoverage.js";
 import {useWorkflowFilters, useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
 import {useElectionCycle} from "../lib/useElectionCycle.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -152,15 +154,7 @@ function getFundingSources(row) {
     }));
   }
 
-  const pacTotal = arr(row?.pac_contributions).reduce((sum, pac) => sum + number(pac.amount), 0);
-
-  return [
-    { source: "Individual Contributions", amount: Math.round(receipts * 0.52) },
-    { source: "Small-Dollar Contributions", amount: Math.round(receipts * 0.21) },
-    { source: "PAC Contributions", amount: pacTotal, committees: arr(row?.pac_contributions) },
-    { source: "Candidate Committee Transfers", amount: Math.round(receipts * 0.07) },
-    { source: "Other Receipts", amount: Math.round(receipts * 0.04) },
-  ];
+  return [];
 }
 
 function getPacs(row = {}) {
@@ -363,8 +357,8 @@ function LeaderRow({ row, selected, onSelect }) {
       </div>
 
       <div className="fund-metric">
-        <span>PAC Dependency</span>
-        <strong>{pct(pacDependency)}</strong>
+        <span>Observed Committee Share</span>
+        <strong>{pacShareLabel(row)}</strong>
         <small>{pacs.length} PAC / Committee Records</small>
       </div>
     </button>
@@ -575,7 +569,7 @@ function FinanceExecutiveHeader({
         <div className="fund-exec-ribbon-badges">
           <Badge tone="active">{sourceLabel || "FEC Finance Feed"}</Badge>
           <Badge tone="accent">{lastUpdated || "Latest available data"}</Badge>
-          <Badge tone={pacDependency >= 35 ? "warning" : "active"}>{pacDependency}% PAC Dependency</Badge>
+          <Badge tone={pacDependency >= 35 ? "warning" : "active"}>{filteredPacs.length ? `${pacDependency}% observed` : "Not assessed"} · Observed Committee Share</Badge>
           <Badge tone="info">{stateRows.length} States Covered</Badge>
         </div>
       </div>
@@ -916,6 +910,7 @@ export default function FundraisingDashboard() {
         },
       ]}
     >
+      <PacCoverageNotice />
       <style>{`
 
         .fund-exec-ribbon {
@@ -1614,6 +1609,7 @@ export default function FundraisingDashboard() {
           defaultOpen
           right={selectedCandidate ? <Badge tone="accent">{selectedCandidate.name}</Badge> : null}
         >
+          <PacCoverageNotice row={selectedCandidate} />
           <CandidateSourceDetail row={selectedCandidate} />
         </CollapsibleSection>
       </div>
@@ -1678,4 +1674,3 @@ export default function FundraisingDashboard() {
     </PageShell>
   );
 }
-

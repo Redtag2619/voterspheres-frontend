@@ -1,3 +1,5 @@
+import PacCoverageNotice from "../components/finance/PacCoverageNotice";
+import {pacShareLabel} from "../lib/pacCoverage.js";
 import {useWorkflowFilters, useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
 import {useElectionCycle} from "../lib/useElectionCycle.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -85,6 +87,8 @@ function toneFromScore(value, inverse = false) {
 
 function normalizeCandidate(row = {}, index = 0) {
   return {
+    pac_coverage: row.pac_coverage,
+    pac_coverage_search_note: row.pac_coverage_search_note,
     rank: num(row.rank || index + 1),
     candidate_id: row.candidate_id || row.id || `${row.name || "candidate"}-${index}`,
     name: row.name || row.candidate_name || "Unknown Candidate",
@@ -157,8 +161,8 @@ function CandidateRow({ candidate, active, onClick, maxReceipts }) {
         <strong>{money(candidate.cash_on_hand)}</strong>
       </div>
       <div className="cfi-mini-stat">
-        <span>PAC Dependency</span>
-        <strong>{pct(candidate.pac_dependency_percentage)}</strong>
+        <span>Observed Committee Share</span>
+        <strong>{pacShareLabel(candidate)}</strong>
         <small>{candidate.pac_count} PAC / Committee Records</small>
       </div>
     </button>
@@ -237,6 +241,7 @@ function SelectedCandidatePanel({ candidate }) {
 
   return (
     <div className="cfi-selected">
+      <PacCoverageNotice row={candidate} />
       <div className="cfi-selected-head">
         <div>
           <span>Selected Candidate Finance Profile</span>
@@ -246,7 +251,7 @@ function SelectedCandidatePanel({ candidate }) {
         <div className="cfi-selected-kpis">
           <Badge tone="accent">{money(candidate.receipts)} Receipts</Badge>
           <Badge tone={toneFromScore(candidate.pac_dependency_percentage, true)}>
-            {pct(candidate.pac_dependency_percentage)} PAC Dependency
+            {pacShareLabel(candidate)} Observed Committee Share
           </Badge>
         </div>
       </div>
@@ -467,9 +472,10 @@ export default function CampaignFinanceIntelligencePlatform() {
         { label: "Candidates", value: `${summary.tracked_candidates || candidates.length}`, dotClass: "vs-live-dot-success" },
         { label: "Receipts", value: money(summary.total_receipts), dotClass: "vs-live-dot-success" },
         { label: "PAC Committees", value: `${summary.pac_committees || pacs.length}`, dotClass: "vs-live-dot-warning" },
-        { label: "PAC Dependency", value: pct(summary.pac_dependency_percentage), dotClass: "vs-live-dot-warning" },
+        { label: "Observed Committee Share", value: (summary.pac_committees ? pct(summary.pac_dependency_percentage) + " observed" : "Not assessed"), dotClass: "vs-live-dot-warning" },
       ]}
     >
+      <PacCoverageNotice />
       <style>{`
         .cfi-toolbar {
           display: flex;
@@ -877,7 +883,7 @@ export default function CampaignFinanceIntelligencePlatform() {
           .cfi-analysis-layout,
           .cfi-insight-grid,
           .cfi-selected-grid,
-  
+
 
         .cfi-section-nav {
           position: sticky;
@@ -1086,7 +1092,7 @@ export default function CampaignFinanceIntelligencePlatform() {
         <StatCard label="Tracked Candidates" value={summary.tracked_candidates || candidates.length} delta="FEC candidate finance universe" tone="up" />
         <StatCard label="Total Receipts" value={money(summary.total_receipts)} delta="Candidate receipts across active filters" tone="up" />
         <StatCard label="Named PAC Committees" value={summary.pac_committees || pacs.length} delta="PACs and committees detected" tone="up" />
-        <StatCard label="PAC Dependency Percentage" value={pct(summary.pac_dependency_percentage)} delta="Share of receipts tied to named PAC totals" tone="up" />
+        <StatCard label="Observed Committee Share (partial)" value={(summary.pac_committees ? pct(summary.pac_dependency_percentage) + " observed" : "Not assessed")} delta="Share of receipts tied to named PAC totals" tone="up" />
       </div>
 
       <CollapseShell
@@ -1222,4 +1228,3 @@ export default function CampaignFinanceIntelligencePlatform() {
      </PageShell>
   );
 }
-
