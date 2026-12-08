@@ -6,7 +6,7 @@ export function pacShareLabel(row={}){
  return Number(row.receipts)>0?`${Math.round(sum/Number(row.receipts)*100)}% observed`:'Receipts unavailable';
 }
 export function pacCoverageLabel(row={}){
- const labels={not_checked:'Not checked',legacy_limited:'Legacy limited evidence',in_progress:'Scan in progress',failed:'Refresh failed',scoped_scan_finished:'Scoped scan finished',outside_scope:'Outside current scan scope',unavailable:'Coverage unavailable'};
+ const labels={queued:'Queued — not started',no_qualifying_committee:'No qualifying committee found',attribution_review_required:'Attribution review required',not_checked:'Not checked',legacy_limited:'Legacy limited evidence',in_progress:'Scan in progress',failed:'Refresh failed',scoped_scan_finished:'Scoped scan finished',outside_scope:'Outside current scan scope',unavailable:'Coverage unavailable'};
  const coverage=row.pac_coverage||{};
  return labels[coverage.status]||(row.pac_contributions?.length?'Legacy limited evidence':'Not assessed');
 }

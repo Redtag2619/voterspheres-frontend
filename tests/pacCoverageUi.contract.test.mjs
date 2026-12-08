@@ -25,3 +25,10 @@ test('coverage explains scope, missing evidence, publication freshness and prior
  const s=fs.readFileSync(new URL('../src/components/finance/PacCoverageNotice.jsx',import.meta.url),'utf8');
  for(const text of ['Missing evidence is unknown','independent expenditures','Receipt cutoff','prior publication shown'])assert.ok(s.includes(text));
 });
+
+test('queued and attribution limitations have explicit labels without assessed zero',()=>{
+ for(const [status,label] of [['queued','Queued — not started'],['no_qualifying_committee','No qualifying committee found'],['attribution_review_required','Attribution review required']]){
+  const row={pac_coverage:{status,has_publication:false},pac_contributions:[]};
+  assert.equal(pacCoverageLabel(row),label);assert.equal(pacShareLabel(row),'Not assessed');
+ }
+});
