@@ -1,3 +1,4 @@
+import DirectMailDirectory from "../components/consultants/DirectMailDirectory.jsx";
 import {EMPTY_CONSULTANT_FILTERS,consultantFilterOptions,filterConsultants,filterConsultantPanel,hasConsultantFilters} from "../lib/consultantIntelFilters.js";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -290,6 +291,10 @@ export default function ConsultantIntel() {
   const [battlegrounds, setBattlegrounds] = useState([]);
   const [overlaps, setOverlaps] = useState([]);
   const [exposure, setExposure] = useState([]);
+  const [directoryRows,setDirectoryRows] = useState([]);
+  const [directoryLoading,setDirectoryLoading] = useState(true);
+  const [directoryError,setDirectoryError] = useState("");
+  const [directoryReload,setDirectoryReload] = useState(0);
   const [expandedId, setExpandedId] = useState(null);
   const [filters,setFilters] = useState(()=>({...EMPTY_CONSULTANT_FILTERS}));
   const [profilesById, setProfilesById] = useState({});
@@ -376,13 +381,24 @@ export default function ConsultantIntel() {
   }
 
   useEffect(() => { loadData(); }, []);
+  useEffect(()=>{
+    let current=true;
+    setDirectoryLoading(true);setDirectoryError("");setDirectoryRows([]);
+    api.get("/consultants/direct-mail-directory",{params:{limit:100}}).then(({data})=>{
+      if(data?.ok!==true||!Array.isArray(data.results)||Number(data.total)!==data.results.length)throw new Error("Directory response incomplete; reload or check backend deployment.");
+      if(current)setDirectoryRows(data.results);
+    }).catch(err=>{if(current)setDirectoryError(err?.response?.data?.error||err?.message||"Unable to load the Direct Mail directory.");})
+      .finally(()=>{if(current)setDirectoryLoading(false);});
+    return ()=>{current=false;};
+  },[directoryReload]);
 
   const summary = dashboard?.summary || {};
   const highRiskCount = useMemo(() => Number(summary.high_exposure || 0) + Number(summary.watch_closely || 0), [summary]);
   const consultants = useMemo(() => mergeConsultantLists(rankings, battlegrounds, dashboard?.top_influence, dashboard?.top_exposure), [rankings, battlegrounds, dashboard]);
 
-  const filterOptions = useMemo(()=>consultantFilterOptions(consultants),[consultants]);
+  const filterOptions = useMemo(()=>consultantFilterOptions([...consultants,...directoryRows]),[consultants,directoryRows]);
   const visibleConsultants = useMemo(()=>filterConsultants(consultants,filters),[consultants,filters]);
+  const visibleDirectory = useMemo(()=>filterConsultants(directoryRows,filters),[directoryRows,filters]);
   const filtersActive = hasConsultantFilters(filters);
   const visibleOverlaps = useMemo(()=>filterConsultantPanel(overlaps,visibleConsultants,filtersActive),[overlaps,visibleConsultants,filtersActive]);
   const visibleExposure = useMemo(()=>filterConsultantPanel(exposure,visibleConsultants,filtersActive),[exposure,visibleConsultants,filtersActive]);
@@ -401,7 +417,7 @@ export default function ConsultantIntel() {
     >
       {error ? <div className="vs-banner" style={{ borderColor: "#fecaca", background: "#fef2f2", color: "#b91c1c" }}>{error}</div> : null}
 
-      <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Dashboard summary below is unfiltered. Search and dropdowns apply to the loaded network and matching consultant IDs in the relationship panels.</p>
+      <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Dashboard summary below is unfiltered. Search and dropdowns apply to the sourced directory, loaded FEC network, and matching consultant IDs in the relationship panels.</p>
       <div className="vs-grid-4">
         <StatCard label="FEC Consultants" value={summary.fec_consultants || 0} subtext="Imported from disbursements" />
         <StatCard label="Avg Influence" value={summary.avg_influence || 0} subtext="Network scoring" />
@@ -422,7 +438,7 @@ export default function ConsultantIntel() {
         <div className="vs-banner">Consultant intelligence is powered by FEC Schedule B disbursements, consultant-candidate mappings, contact enrichment, relationship density, battleground footprint, and overlap detection.</div>
       </SectionCard>
 
-      <SectionCard title="Search Consultant Network" subtitle="Search loaded consultant and firm names. State refers to the consultant’s listed location; specialty and contact status use reported fields.">
+      <SectionCard title="Search Consultant Network" subtitle="Search directory firms and loaded FEC consultant records. State refers to the listed consultant location; unknown locations remain Not reported.">
         <style>{`
           .vs-consultant-filters{display:grid;grid-template-columns:minmax(220px,2fr) repeat(3,minmax(140px,1fr)) auto;gap:12px;align-items:end}
           .vs-consultant-filters label{display:grid;gap:6px;font-size:12px;color:var(--vs-text-muted);min-width:0}
@@ -438,9 +454,11 @@ export default function ConsultantIntel() {
           <label htmlFor="consultant-contact-filter">Contact status<select id="consultant-contact-filter" value={filters.contact} onChange={event=>updateFilter('contact',event.target.value)}><option value="">All contact statuses</option>{filterOptions.contact.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
           <button type="button" className="vs-button vs-button-secondary" onClick={()=>setFilters({...EMPTY_CONSULTANT_FILTERS})} disabled={!filtersActive}>Clear filters</button>
         </div>
-        <p role="status" aria-live="polite" style={{color:"var(--vs-text-muted)",fontSize:12}}>{loading?'Loading consultant results…':`${visibleConsultants.length} of ${consultants.length} loaded consultants match. ${visibleOverlaps.length} overlap records; ${visibleExposure.length} opposition records shown.`}</p>
-        <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Loaded results are limited by the API: up to 50 records per ranking request and 25 per relationship-panel request. This is not a search of the full national directory. {filtersActive?'Relationship panels include only matched consultant IDs; names alone are not used to link records.':''}</p>
+        <p role="status" aria-live="polite" style={{color:"var(--vs-text-muted)",fontSize:12}}>{loading?'Loading consultant results…':`${visibleDirectory.length} of ${directoryRows.length} directory listings and ${visibleConsultants.length} of ${consultants.length} loaded FEC consultant records match. ${visibleOverlaps.length} overlap records; ${visibleExposure.length} opposition records shown.`}</p>
+        <p style={{color:"var(--vs-text-muted)",fontSize:12}}>The sourced Direct Mail directory is separate from FEC-ranked results and may include the same firms. FEC-loaded results are limited by the API: up to 50 records per ranking request and 25 per relationship-panel request. This is not a search of the full national directory. {filtersActive?'Relationship panels include only matched consultant IDs; names alone are not used to link records.':''}</p>
       </SectionCard>
+
+      <DirectMailDirectory rows={visibleDirectory} total={directoryRows.length} loading={directoryLoading} error={directoryError} onReload={()=>setDirectoryReload(value=>value+1)} />
 
       {loading ? <EmptyState text="Loading consultant intelligence..." /> : (
         <div className="vs-stack">
