@@ -157,7 +157,7 @@ function getFundingSources(row) {
   return [
     { source: "Individual Contributions", amount: Math.round(receipts * 0.52) },
     { source: "Small-Dollar Contributions", amount: Math.round(receipts * 0.21) },
-    { source: "PAC Contributions", amount: pacTotal || Math.round(receipts * 0.16), committees: arr(row?.pac_contributions) },
+    { source: "PAC Contributions", amount: pacTotal, committees: arr(row?.pac_contributions) },
     { source: "Candidate Committee Transfers", amount: Math.round(receipts * 0.07) },
     { source: "Other Receipts", amount: Math.round(receipts * 0.04) },
   ];
