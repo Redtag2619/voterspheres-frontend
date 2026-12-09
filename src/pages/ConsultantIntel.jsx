@@ -478,7 +478,7 @@ export default function ConsultantIntel() {
 
       {loading ? <EmptyState text="Loading consultant intelligence..." /> : (
         <div className="vs-stack">
-          <SectionCard title="Consultant Network" subtitle="Repeated reported names appear in one expandable entry. Original consultant IDs and their evidence remain separate." right={<Badge tone="info">{visibleConsultantGroups.length} name entries · {visibleConsultants.length} records</Badge>}>
+          <SectionCard title="Consultant Network" subtitle="Every entry opens and closes. Repeated reported names share one entry; original consultant IDs and evidence remain separate." right={<Badge tone="info">{visibleConsultantGroups.length} name entries · {visibleConsultants.length} records</Badge>}>
             <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Name grouping is for display, not verified firm identity or a count of unique firms. Spelling/punctuation variants may group together. Different names can still refer to the same firm. Groups cover only loaded, filtered records; no records are merged or deleted and no group spending total is calculated.</p>
             <div className="vs-grid-2" style={{alignItems:"start"}}>
               {visibleConsultantGroups.length ? visibleConsultantGroups.map((group) => {
@@ -500,10 +500,10 @@ export default function ConsultantIntel() {
                   />
                 );
                 });
-                return group.members.length === 1 ? <div key={group.key} style={{minWidth:0}}>{cards}</div> : (
+                return (
                   <details key={group.key} className="vs-card-muted" style={{padding:16,minWidth:0,overflowWrap:"anywhere"}}>
-                    <summary style={{cursor:"pointer"}}><strong>{group.name}</strong> · {group.members.length} stored consultant records</summary>
-                    <p>These records share a reported name, but a shared name does not prove they are the same firm. Open each record for its own contacts and candidate associations. Legacy per-record amounts and scores are not a reconciled firm total.</p>
+                    <summary style={{cursor:"pointer"}}><strong>{group.name}</strong> · {group.members.length} stored consultant {group.members.length === 1 ? "record" : "records"}</summary>
+                    {group.members.length > 1 ? <p>These records share a reported name, but a shared name does not prove they are the same firm. Open each record for its own contacts and candidate associations. Legacy per-record amounts and scores are not a reconciled firm total.</p> : null}
                     {group.name_variants.length > 1 ? <p>Reported names: {group.name_variants.join(" · ")}</p> : null}
                     <div className="vs-stack">{cards}</div>
                   </details>
