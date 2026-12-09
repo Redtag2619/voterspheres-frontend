@@ -1,3 +1,4 @@
+import VendorLedgerPanel from "../components/consultants/VendorLedgerPanel.jsx";
 import DirectMailDirectory from "../components/consultants/DirectMailDirectory.jsx";
 import {EMPTY_CONSULTANT_FILTERS,consultantFilterOptions,filterConsultants,filterConsultantPanel,hasConsultantFilters} from "../lib/consultantIntelFilters.js";
 import { useEffect, useMemo, useState } from "react";
@@ -467,6 +468,8 @@ export default function ConsultantIntel() {
         <p role="status" aria-live="polite" style={{color:"var(--vs-text-muted)",fontSize:12}}>{loading?'Loading consultant results…':`${visibleDirectory.length} of ${directoryRows.length} directory listings and ${visibleConsultants.length} of ${consultants.length} loaded FEC consultant records match. ${visibleOverlaps.length} overlap records; ${visibleExposure.length} opposition records shown.`}</p>
         <p style={{color:"var(--vs-text-muted)",fontSize:12}}>The sourced Direct Mail directory is separate from FEC-ranked results and may include the same firms. FEC-loaded results are limited by the API: up to 50 records per ranking request and 25 per relationship-panel request. This is not a search of the full national directory. {filtersActive?'Relationship panels include only matched consultant IDs; names alone are not used to link records.':''}</p>
       </SectionCard>
+
+      <VendorLedgerPanel />
 
       <DirectMailDirectory rows={visibleDirectory} total={directoryRows.length} loading={directoryLoading} error={directoryError} onReload={()=>setDirectoryReload(value=>value+1)} />
 

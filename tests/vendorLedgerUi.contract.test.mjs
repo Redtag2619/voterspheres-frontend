@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {ledgerStatus,ledgerResponse,appendLedgerRows} from '../src/lib/vendorLedger.js';
+import {evidenceMoney,evidenceImageUrl} from '../src/lib/directMailRecoveredEvidence.js';
+test('coverage labels never equate paused or unavailable periods to complete coverage',()=>{assert.match(ledgerStatus('partial'),/Partial/);assert.match(ledgerStatus('not_available_yet'),/not available/);assert.match(ledgerStatus('archive_finished_unpublished'),/unpublished/);});
+test('archive response validates bounded continuation and rejects malformed payloads',()=>{assert.throws(()=>ledgerResponse({ok:true,available:true,records:[],examined:250,has_more:true}));assert.equal(ledgerResponse({ok:true,available:true,records:[],examined:250,has_more:true,next_cursor:'cursor'}).examined,250);});
+test('same record version repeated across windows is shown once; distinct IDs or versions remain separate',()=>{const a={record_key:'a',source_payload_sha256:'1'},b={record_key:'b',source_payload_sha256:'1'},c={record_key:'a',source_payload_sha256:'2'};assert.deepEqual(appendLedgerRows([a],[a,b,c]),[a,b,c]);});
+test('exact cents and safe filing links use existing presentation helpers',()=>{assert.equal(evidenceMoney('50595.6'),'$50,595.60');assert.equal(evidenceImageUrl('javascript:alert(1)'),null);assert.match(evidenceImageUrl('202608039899321441'),/^https:\/\/docquery\.fec\.gov/);});
+test('panel integrates independent controls and protects asynchronous result generations',()=>{const panel=fs.readFileSync(new URL('../src/components/consultants/VendorLedgerPanel.jsx',import.meta.url),'utf8'),page=fs.readFileSync(new URL('../src/pages/ConsultantIntel.jsx',import.meta.url),'utf8');assert.match(panel,/epoch\.current!==generation/);assert.match(panel,/return\(\)=>\{epoch\.current\+\+;/);assert.match(panel,/No spending totals/);assert.match(panel,/Scan next archive window/);assert.match(panel,/Filing version and amendment chain not reconciled/);assert.match(page,/<VendorLedgerPanel \/>/);assert.match(page,/<DirectMailDirectory/);assert.ok(!panel.includes('/sync'));});
