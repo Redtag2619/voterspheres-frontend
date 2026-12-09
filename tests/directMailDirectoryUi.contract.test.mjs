@@ -18,7 +18,7 @@ test('page fetches catalog independently with stale-response guard and refuses i
 });
 test('directory component exposes sources and business contacts without scoring or unsupported profile links',()=>{
  const source=fs.readFileSync(new URL('../src/components/consultants/DirectMailDirectory.jsx',import.meta.url),'utf8');
- assert.match(source,/row.directory_id/);assert.match(source,/Candidate relationships, spending and influence are not assessed/);
+ assert.match(source,/row.directory_id/);assert.match(source,/Recovered payment evidence, where shown, is a dated and limited snapshot/);
  assert.match(source,/source.label/);assert.match(source,/role="alert"/);assert.match(source,/No directory listings match/);
  assert.doesNotMatch(source,/influence_score|total_fec_disbursements|relationship-graph|\/consultants\/\$\{/);
 });
