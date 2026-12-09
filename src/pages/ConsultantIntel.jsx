@@ -411,7 +411,7 @@ export default function ConsultantIntel() {
 
   const filterOptions = useMemo(()=>consultantFilterOptions([...consultants,...directoryRows]),[consultants,directoryRows]);
   const visibleConsultants = useMemo(()=>filterConsultants(consultants,filters),[consultants,filters]);
-  const visibleConsultantGroups = useMemo(()=>groupConsultantNames(visibleConsultants),[visibleConsultants]);
+  const visibleConsultantGroups = useMemo(()=>groupConsultantNames(visibleConsultants).sort((a,b)=>a.name.localeCompare(b.name,"en",{sensitivity:"base",numeric:true})),[visibleConsultants]);
   const visibleDirectory = useMemo(()=>filterConsultants(directoryRows,filters),[directoryRows,filters]);
   const filtersActive = hasConsultantFilters(filters);
   const visibleOverlaps = useMemo(()=>filterConsultantPanel(overlaps,visibleConsultants,filtersActive),[overlaps,visibleConsultants,filtersActive]);
