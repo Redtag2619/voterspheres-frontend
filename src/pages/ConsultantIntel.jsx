@@ -1,3 +1,4 @@
+import {groupConsultantNames} from "../lib/consultantNameGroups.js";
 import VendorLedgerPanel from "../components/consultants/VendorLedgerPanel.jsx";
 import DirectMailDirectory from "../components/consultants/DirectMailDirectory.jsx";
 import {EMPTY_CONSULTANT_FILTERS,consultantFilterOptions,filterConsultants,filterConsultantPanel,hasConsultantFilters} from "../lib/consultantIntelFilters.js";
@@ -66,7 +67,7 @@ function mergeConsultantLists(...lists) {
     for (const item of normalizeArray(list)) {
       const id = getConsultantId(item);
       const name = getConsultantName(item);
-      const key = id ? `id:${id}` : `name:${String(name).toLowerCase()}`;
+      const key = id ? `id:${id}` : `unidentified:${map.size}`;
 
       const existing = map.get(key) || {};
       map.set(key, {
@@ -132,7 +133,7 @@ function CandidateRelationshipRow({ row }) {
   );
 }
 
-function ConsultantCard({ consultant, expanded, loadingProfile, enrichingContact, profile, onToggle, onOpenProfile, onOpenGraph, onEnrichContact }) {
+function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile, enrichingContact, profile, onToggle, onOpenProfile, onOpenGraph, onEnrichContact }) {
   const name = getConsultantName(consultant);
   const mergedConsultant = { ...(consultant || {}), ...(profile?.consultant || {}) };
   const website = safeUrl(mergedConsultant.website);
@@ -148,6 +149,7 @@ function ConsultantCard({ consultant, expanded, loadingProfile, enrichingContact
   return (
     <article className="vs-card-muted" style={{ padding: 16, minWidth: 0, overflowWrap: "anywhere", display: "grid", gap: 10 }}>
       <h3 style={{margin:0}}>{name}</h3>
+      <small>Consultant record ID: {getConsultantId(consultant) || "Not reported"}{grouped ? " · Separate legacy record; identity review pending" : ""}</small>
       <div>{mergedConsultant.category || "Specialty not reported"} · {mergedConsultant.state || "Location not assigned"}</div>
       {mergedConsultant.services ? <div>{mergedConsultant.services}</div> : null}
       <div>{website ? <a href={website} target="_blank" rel="noreferrer">Listed website</a> : <small>Website not reported</small>}</div>
@@ -215,8 +217,8 @@ function ConsultantCard({ consultant, expanded, loadingProfile, enrichingContact
           </SectionCard>
 
           <SectionCard
-            title="Candidates This Consultant Is Working With"
-            subtitle="Candidate relationships mapped from FEC disbursement records."
+            title="Stored candidate relationships"
+            subtitle="Historical stored associations; these do not establish current clients or verified firm identity."
             right={
               <div className="vs-inline-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" className="vs-button vs-button-secondary" onClick={onOpenGraph}>Open Graph</button>
@@ -409,6 +411,7 @@ export default function ConsultantIntel() {
 
   const filterOptions = useMemo(()=>consultantFilterOptions([...consultants,...directoryRows]),[consultants,directoryRows]);
   const visibleConsultants = useMemo(()=>filterConsultants(consultants,filters),[consultants,filters]);
+  const visibleConsultantGroups = useMemo(()=>groupConsultantNames(visibleConsultants),[visibleConsultants]);
   const visibleDirectory = useMemo(()=>filterConsultants(directoryRows,filters),[directoryRows,filters]);
   const filtersActive = hasConsultantFilters(filters);
   const visibleOverlaps = useMemo(()=>filterConsultantPanel(overlaps,visibleConsultants,filtersActive),[overlaps,visibleConsultants,filtersActive]);
@@ -428,9 +431,9 @@ export default function ConsultantIntel() {
     >
       {error ? <div className="vs-banner" style={{ borderColor: "#fecaca", background: "#fef2f2", color: "#b91c1c" }}>{error}</div> : null}
 
-      <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Dashboard summary below is unfiltered. Search and dropdowns apply to the sourced directory, loaded FEC network, and matching consultant IDs in the relationship panels.</p>
+      <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Dashboard summary below uses unfiltered legacy records and is not a count of unique firms. Name grouping does not recalculate legacy scores. Search and dropdowns apply to the sourced directory, loaded FEC network, and matching consultant IDs in the relationship panels.</p>
       <div className="vs-grid-4">
-        <StatCard label="FEC Consultants" value={summary.fec_consultants || 0} subtext="Imported from disbursements" />
+        <StatCard label="FEC Consultant Records" value={summary.fec_consultants || 0} subtext="Legacy rows; not unique firms" />
         <StatCard label="Avg Influence" value={summary.avg_influence || 0} subtext="Network scoring" />
         <StatCard label="Avg Exposure" value={summary.avg_exposure || 0} subtext="Opposition risk" />
         <StatCard label="Risk Watch" value={highRiskCount} subtext="High or watch closely" />
@@ -475,14 +478,17 @@ export default function ConsultantIntel() {
 
       {loading ? <EmptyState text="Loading consultant intelligence..." /> : (
         <div className="vs-stack">
-          <SectionCard title="Consultant Network" subtitle="Firm and contact cards for every specialty. Expand a card for existing FEC details and candidate relationships." right={<Badge tone="info">{visibleConsultants.length} consultants shown</Badge>}>
+          <SectionCard title="Consultant Network" subtitle="Repeated reported names appear in one expandable entry. Original consultant IDs and their evidence remain separate." right={<Badge tone="info">{visibleConsultantGroups.length} name entries · {visibleConsultants.length} records</Badge>}>
+            <p style={{color:"var(--vs-text-muted)",fontSize:12}}>Name grouping is for display, not verified firm identity or a count of unique firms. Spelling/punctuation variants may group together. Different names can still refer to the same firm. Groups cover only loaded, filtered records; no records are merged or deleted and no group spending total is calculated.</p>
             <div className="vs-grid-2" style={{alignItems:"start"}}>
-              {visibleConsultants.length ? visibleConsultants.map((consultant) => {
+              {visibleConsultantGroups.length ? visibleConsultantGroups.map((group) => {
+                const cards = group.members.map((consultant, index) => {
                 const id = getConsultantId(consultant);
                 return (
                   <ConsultantCard
-                    key={id || getConsultantName(consultant)}
+                    key={id ? `id:${id}` : `unidentified:${index}`}
                     consultant={consultant}
+                    grouped={group.members.length > 1}
                     expanded={String(expandedId) === String(id)}
                     loadingProfile={Boolean(profileLoadingById[id])}
                     enrichingContact={Boolean(contactLoadingById[id])}
@@ -492,6 +498,15 @@ export default function ConsultantIntel() {
                     onOpenGraph={() => navigate(`/relationship-graph?consultant=${encodeURIComponent(getConsultantName(consultant))}`)}
                     onEnrichContact={() => enrichContactForConsultant(consultant)}
                   />
+                );
+                });
+                return group.members.length === 1 ? <div key={group.key} style={{minWidth:0}}>{cards}</div> : (
+                  <details key={group.key} className="vs-card-muted" style={{padding:16,minWidth:0,overflowWrap:"anywhere"}}>
+                    <summary style={{cursor:"pointer"}}><strong>{group.name}</strong> · {group.members.length} stored consultant records</summary>
+                    <p>These records share a reported name, but a shared name does not prove they are the same firm. Open each record for its own contacts and candidate associations. Legacy per-record amounts and scores are not a reconciled firm total.</p>
+                    {group.name_variants.length > 1 ? <p>Reported names: {group.name_variants.join(" · ")}</p> : null}
+                    <div className="vs-stack">{cards}</div>
+                  </details>
                 );
               }) : <EmptyState text={filtersActive?"No loaded consultants match these filters. Clear filters or adjust your search.":"No consultant records found."} />}
             </div>

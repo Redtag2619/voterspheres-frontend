@@ -37,7 +37,7 @@ test('relationship panels match stable IDs, never equate two consultants sharing
 test('page binds loaded filters, result counts, clear and both panels without new provider requests',()=>{
  const source=fs.readFileSync(new URL('../src/pages/ConsultantIntel.jsx',import.meta.url),'utf8');
  assert.match(source,/filterConsultants\(consultants,filters\)/);
- assert.match(source,/visibleConsultants\.map/);assert.match(source,/overlaps=\{visibleOverlaps\}/);assert.match(source,/exposure=\{visibleExposure\}/);
+ assert.match(source,/visibleConsultantGroups\.map/);assert.match(source,/overlaps=\{visibleOverlaps\}/);assert.match(source,/exposure=\{visibleExposure\}/);
  assert.match(source,/setFilters\(\{\.\.\.EMPTY_CONSULTANT_FILTERS\}\)/);assert.match(source,/This is not a search of the full national directory/);
  assert.match(source,/role="search"/);assert.match(source,/aria-live="polite"/);
  assert.match(source,/setExpandedId\(null\)/);
