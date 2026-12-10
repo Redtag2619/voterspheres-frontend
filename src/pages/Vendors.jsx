@@ -1,3 +1,5 @@
+import VendorSpendGroupDetails from "../components/vendors/VendorSpendGroupDetails.jsx";
+import {normalizeSpendGroup as normalizeVendorGroup,spendGroupDetails} from "../lib/vendorSpendGroups.js";
 import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -234,18 +236,6 @@ function normalizeState(value = "") {
   return STATE_NAME_TO_ABBR[raw] || "";
 }
 
-function normalizeVendorGroup(category = "", services = "") {
-  const value = `${category} ${services}`.toLowerCase();
-
-  if (/(mail|print|postage|postcard|letter|mailer)/.test(value)) return "Mail";
-  if (/(digital|data|software|text|sms|email|crm|website)/.test(value)) return "Digital";
-  if (/(media|advertising|tv|radio|broadcast|ad buy|placement)/.test(value)) return "Media";
-  if (/(compliance|legal|treasurer|accounting|finance)/.test(value)) return "Compliance";
-  if (/(consult|strategy|poll|survey|research|field|canvass)/.test(value)) return "Consulting";
-  if (/(event|venue|travel|lodging|hotel|catering)/.test(value)) return "Events";
-
-  return "Consulting";
-}
 
 function severityTone(value) {
   const v = String(value || "").toLowerCase();
@@ -622,7 +612,7 @@ function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspect
   );
 }
 
-function VendorGroupCard({ group, vendors = [], selected, onOpenGroup }) {
+function VendorGroupCard({ group, vendors = [], selected, expanded, onOpenGroup }) {
   const liveVendors = vendors.filter((vendor) => vendor.source !== "modeled_baseline");
   const total = liveVendors.reduce(
     (sum, vendor) => sum + Number(vendor.contract_value || vendor.fec_contract_value || 0),
@@ -642,6 +632,8 @@ function VendorGroupCard({ group, vendors = [], selected, onOpenGroup }) {
     <button
       type="button"
       className={`vs-vendor-group-card ${selected ? "is-active" : ""}`}
+      aria-expanded={Boolean(expanded)}
+      aria-controls="vendors-spend-group-details"
       onClick={() => onOpenGroup(group)}
     >
       <div>
@@ -652,6 +644,7 @@ function VendorGroupCard({ group, vendors = [], selected, onOpenGroup }) {
       </div>
 
       <div className="vs-vendor-group-money">{fmtMoneyShort(total)}</div>
+      <small>Open group details</small>
 
       <div className="vs-vendor-group-meta">
         <Badge tone={vendors.length ? "active" : "default"}>
@@ -1051,6 +1044,24 @@ function VendorExecutiveActionCenter({
 export default function Vendors() {
   const initialUrl = getInitialUrlParams();
   const vendorDirectoryRef = useRef(null);
+  const groupDetailsRef = useRef(null);
+  const [groupDetailsOpen, setGroupDetailsOpen] = useState(false);
+  const [groupDetailsRequest, setGroupDetailsRequest] = useState(0);
+  useEffect(() => {
+    if (!groupDetailsOpen) return;
+    groupDetailsRef.current?.focus({preventScroll:true});
+    groupDetailsRef.current?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+  }, [groupDetailsOpen, groupDetailsRequest]);
+  function openSpendGroup(group) {
+    setSelectedGroup(group);
+    setGroupDetailsOpen(true);
+    setGroupDetailsRequest(value => value + 1);
+  }
+  function inspectSpendGroupVendor(vendor) {
+    setSelectedVendor(vendor);
+    window.requestAnimationFrame(() => vendorDirectoryRef.current?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));
+  }
+
 
   const [rows, setRows] = useState([]);
   const [fecRows, setFecRows] = useState([]);
@@ -1336,6 +1347,12 @@ export default function Vendors() {
 
     return grouped;
   }, [displayRowsWithBaseline, stateCoverage]);
+
+  const selectedSpendGroupDetails = useMemo(() => spendGroupDetails({
+    group:selectedGroup || "All", fecRows, operationalRows:rows,
+    modeledRows:groupedVendors[selectedGroup || "All"] || []
+  }), [selectedGroup,fecRows,rows,groupedVendors]);
+  const selectedFecGroupRows = selectedSpendGroupDetails.imported;
 
   const visibleRows = useMemo(() => {
     const rowsForGroup =
@@ -2585,26 +2602,37 @@ export default function Vendors() {
               group={group}
               vendors={groupedVendors[group] || []}
               selected={selectedGroup === group}
-              onOpenGroup={setSelectedGroup}
+              expanded={groupDetailsOpen && selectedGroup === group}
+              onOpenGroup={openSpendGroup}
             />
           ))}
         </div>
       </CollapsibleSection>
 
+      <section id="vendors-spend-group-details" ref={groupDetailsRef} tabIndex={-1} hidden={!groupDetailsOpen}
+        className="vs-card-muted" aria-label="Selected spend group details"
+        style={{padding:16,margin:"16px 0",minWidth:0,scrollMarginTop:132}}>
+        {groupDetailsOpen && <VendorSpendGroupDetails
+          details={selectedSpendGroupDetails} cycle={filters.cycle} state={filters.state} query={filters.q}
+          fecLoading={fecLoading} fecError={fecError} operationalLoading={loading} operationalError={error}
+          onClose={() => setGroupDetailsOpen(false)} onInspectVendor={inspectSpendGroupVendor} onCreateCommandTask={createVendorTask}
+        />}
+      </section>
+
       <CollapsibleSection
         id="vendors-fec"
         title="FEC Vendor Spend Intelligence"
-        subtitle="Campaign operating expenditure payees grouped into vendor, service, state, committee, and spend signals."
-        right={<Badge tone={fecRows.length ? "active" : "demo"}>{fecLoading ? "Loading" : `${fecRows.length} FEC vendors`}</Badge>}
+        subtitle={`${selectedGroup || "All"} group: loaded campaign operating expenditure payees for the current filters.`}
+        right={<Badge tone={fecRows.length ? "active" : "demo"}>{fecLoading ? "Loading" : `${selectedFecGroupRows.length} FEC vendors`}</Badge>}
       >
         <div className="vs-stack">
           {fecLoading ? (
             <EmptyState text="Loading FEC vendor spend intelligence..." />
-          ) : !fecRows.length ? (
-            <EmptyState text="No FEC vendor spending found for the selected filters." />
+          ) : !selectedFecGroupRows.length ? (
+            <EmptyState text="No loaded FEC vendor rows match this spend group and the current filters. This does not establish zero spending." />
           ) : (
             <ShowMoreList
-              items={fecRows}
+              items={selectedFecGroupRows}
               initialCount={8}
               showAllLabel={(count) => `Show All ${count} FEC Vendors`}
               className="vs-stack"
