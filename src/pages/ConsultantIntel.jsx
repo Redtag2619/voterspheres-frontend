@@ -108,7 +108,7 @@ function ContactField({ label, value, href }) {
 
 function CandidateRelationshipRow({ row }) {
   return (
-    <div className="vs-card-muted" style={{ padding: 12, display: "grid", gap: 8 }}>
+    <div className="vs-card-muted consultant-relationship-card" style={{ padding: 12, display: "grid", gap: 8 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "flex-start" }}>
         <div>
           <div style={{ color: "var(--vs-text)", fontWeight: 900 }}>
@@ -230,6 +230,28 @@ function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile,
   .consultant-contact-grid .vs-stat-value {
     font-size: 1rem;
   }
+  .consultant-relationship-card {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    box-sizing: border-box;
+  }
+  .consultant-relationship-card div,
+  .consultant-relationship-card span {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    text-overflow: clip;
+    overflow: visible;
+    max-height: none;
+    -webkit-line-clamp: unset;
+    line-height: 1.5;
+  }
+  .consultant-relationship-card .vs-chip-row {
+    flex-wrap: wrap;
+  }
 `}</style>
             <div className="consultant-contact-grid">
               <ContactField label="Website" value={website || "N/A"} href={website || undefined} />
@@ -264,7 +286,7 @@ function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile,
               <EmptyState text="Loading candidate relationships..." />
             ) : relationships.length ? (
               <div className="vs-stack">
-                <div className="vs-grid-4">
+                <div className="consultant-contact-grid">
                   <StatCard label="Relationships" value={summary.relationship_count || relationships.length} subtext="Mapped candidates" />
                   <StatCard label="Total Spend" value={money(summary.total_amount)} subtext="FEC disbursements" />
                   <StatCard label="States" value={(summary.states || []).length} subtext={(summary.states || []).join(", ") || "N/A"} />
