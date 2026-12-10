@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {REPORT_PURPOSES,generatedReportFromResponse} from "../lib/intelligenceReportGeneration.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
 
@@ -70,8 +71,13 @@ function ReportForm({ onGenerate, generating }) {
         <option value="rapid_response">Rapid Response Brief</option>
       </select>
 
+      <p style={{color:"var(--vs-text-muted)",lineHeight:1.5}}>{REPORT_PURPOSES[form.report_type]}</p>
       <input
-        placeholder="State optional, example: PA"
+        required={form.report_type === "state_report"}
+        maxLength={2}
+        pattern="[A-Za-z]{2}"
+        aria-label="Report state code"
+        placeholder={form.report_type === "state_report" ? "State required, example: PA" : "State optional, example: PA"}
         value={form.state}
         onChange={(e) => setForm({ ...form, state: e.target.value.toUpperCase() })}
       />
@@ -216,69 +222,58 @@ export default function IntelligenceReports() {
   const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState("");
 
-  const load = useCallback(async () => {
+  const selectedRef = useRef(null);
+  const selectionEpoch = useRef(0);
+  const listEpoch = useRef(0);
+  const mounted = useRef(true);
+  function selectReport(report) { selectedRef.current = report; setSelectedReport(report); }
+
+  const load = useCallback(async ({selectFirst=false}={}) => {
+    const request=++listEpoch.current, selection=selectionEpoch.current;
     try {
-      setLoading(true);
-      setError("");
-
-      const result = await api.intelligenceReports();
-      const rows = arr(result);
-      setReports(rows);
-
-      if (!selectedReport && rows[0]?.id) {
-        const detail = await api.intelligenceReport(rows[0].id);
-        setSelectedReport(detail?.report || null);
+      setLoading(true);setError("");
+      const result=await api.intelligenceReports();
+      if(!mounted.current||request!==listEpoch.current)return;
+      const rows=arr(result);setReports(rows);
+      if(selectFirst&&!selectedRef.current&&rows[0]?.id&&selection===selectionEpoch.current){
+        const detail=await api.intelligenceReport(rows[0].id);
+        if(mounted.current&&request===listEpoch.current&&selection===selectionEpoch.current&&!selectedRef.current&&String(detail?.report?.id)===String(rows[0].id)){
+          selectedRef.current=detail.report;setSelectedReport(detail.report);
+        }
       }
-
-      setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    } catch (err) {
-      setError(
-        err?.response?.data?.error ||
-          err?.response?.data?.detail ||
-          err?.message ||
-          "Failed to load intelligence reports."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedReport]);
+      if(mounted.current&&request===listEpoch.current)setLastUpdated(new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}));
+    } catch(err) {
+      if(mounted.current&&request===listEpoch.current)setError(err?.response?.data?.error||err?.message||"Failed to load intelligence reports.");
+    } finally { if(mounted.current&&request===listEpoch.current)setLoading(false); }
+  }, []);
 
   useEffect(() => {
-    load();
+    mounted.current=true;load({selectFirst:true});
+    return()=>{mounted.current=false;selectionEpoch.current++;listEpoch.current++;};
   }, [load]);
 
   async function handleGenerate(payload) {
+    const request=++selectionEpoch.current;
+    setGenerating(true);setError("");setMessage("");selectReport(null);
     try {
-      setGenerating(true);
-      setError("");
-      setMessage("");
-
-      const result = await api.generateIntelligenceReport(payload);
-      const report = result?.report;
-
-      setSelectedReport(report || null);
-      setMessage("Intelligence report generated.");
+      const result=await api.generateIntelligenceReport(payload);
+      if(!mounted.current||request!==selectionEpoch.current)return;
+      const report=generatedReportFromResponse(result,payload);
+      selectReport(report);setMessage("Report generated with type-specific sections and explicit coverage limits.");
       await load();
-    } catch (err) {
-      setError(
-        err?.response?.data?.error ||
-          err?.response?.data?.detail ||
-          err?.message ||
-          "Failed to generate report."
-      );
-    } finally {
-      setGenerating(false);
-    }
+    } catch(err) {
+      if(mounted.current&&request===selectionEpoch.current)setError(err?.response?.data?.error||err?.response?.data?.detail||err?.message||"Failed to generate report.");
+    } finally { if(mounted.current)setGenerating(false); }
   }
 
   async function openReport(id) {
+    const request=++selectionEpoch.current;setError("");selectReport(null);
     try {
-      setError("");
-      const result = await api.intelligenceReport(id);
-      setSelectedReport(result?.report || null);
-    } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Failed to open report.");
-    }
+      const result=await api.intelligenceReport(id);
+      if(!mounted.current||request!==selectionEpoch.current)return;
+      if(String(result?.report?.id)!==String(id))throw Error("Report response does not match the selected report.");
+      selectReport(result.report);
+    } catch(err) { if(mounted.current&&request===selectionEpoch.current)setError(err?.response?.data?.error||err?.message||"Failed to open report."); }
   }
 
   async function copyReport() {
@@ -289,9 +284,10 @@ export default function IntelligenceReports() {
   }
 
   async function deleteReport(id) {
+    selectionEpoch.current++;
     try {
       await api.deleteIntelligenceReport(id);
-      setSelectedReport(null);
+      selectReport(null);
       setMessage("Report deleted.");
       await load();
     } catch (err) {
@@ -300,6 +296,10 @@ export default function IntelligenceReports() {
   }
 
   function quickGenerate(reportType) {
+    if(reportType === "state_report" && !selectedReport?.state){
+      setError("Choose a state in the Generate Report form before generating a State Intelligence Report.");
+      return;
+    }
     handleGenerate({
       report_type: reportType,
       state: selectedReport?.state || null,
@@ -667,6 +667,8 @@ export default function IntelligenceReports() {
                   <button className="vs-button vs-button-secondary" onClick={() => deleteReport(selectedReport.id)}>Delete</button>
                 </div>
 
+                {selectedReport.sections?.generator_version !== "typed_reports_v1" && <p role="status">This saved report predates the type-specific generator. Its original content is preserved; generate a new report to use the corrected sections and scope.</p>}
+                {selectedReport.sections?.focus && <p>{selectedReport.sections.focus}</p>}
                 <div className="report-doc">
                   {selectedReport.report_body}
                 </div>
