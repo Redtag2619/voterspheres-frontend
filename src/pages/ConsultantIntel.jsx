@@ -197,14 +197,48 @@ function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile,
               </button>
             }
           >
-            <div className="vs-grid-4">
+            <style>{`
+  .consultant-contact-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+    min-width: 0;
+    align-items: stretch;
+  }
+  .consultant-contact-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    box-sizing: border-box;
+  }
+  .consultant-contact-grid a,
+  .consultant-contact-grid .vs-stat-label,
+  .consultant-contact-grid .vs-stat-value,
+  .consultant-contact-grid .vs-stat-delta,
+  .consultant-contact-grid > * > div {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal !important;
+    text-overflow: clip;
+    overflow: visible;
+    max-height: none;
+    -webkit-line-clamp: unset;
+    line-height: 1.5;
+  }
+  .consultant-contact-grid .vs-stat-value {
+    font-size: 1rem;
+  }
+`}</style>
+            <div className="consultant-contact-grid">
               <ContactField label="Website" value={website || "N/A"} href={website || undefined} />
               <ContactField label="Email" value={email || "N/A"} href={email ? `mailto:${email}` : undefined} />
               <ContactField label="Phone" value={phone || "N/A"} href={phone ? `tel:${phone}` : undefined} />
               <ContactField label="LinkedIn" value={linkedin ? "Open LinkedIn" : "N/A"} href={linkedin || undefined} />
             </div>
 
-            <div className="vs-grid-4" style={{ marginTop: 12 }}>
+            <div className="consultant-contact-grid" style={{ marginTop: 12 }}>
               <StatCard label="Contact Status" value={contactStatus} subtext="Enrichment state" />
               <StatCard label="Confidence" value={`${contactConfidence}%`} subtext="Contact confidence" />
               <StatCard label="Verified" value={mergedConsultant.contact_verified_at ? "Yes" : "No"} subtext={mergedConsultant.contact_verified_at ? String(mergedConsultant.contact_verified_at).slice(0, 10) : "Not verified"} />
