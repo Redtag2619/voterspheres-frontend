@@ -1,3 +1,5 @@
+import {committeeReference} from "../lib/sharedConsultantEvidence.js";
+import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
 import { useNavigate } from "react-router-dom";
@@ -1200,6 +1202,7 @@ export default function RelationshipGraph() {
           <InsightsPanel insights={graph.insights} />
         </div>
       </div>
+    <SharedConsultantEvidencePanel kind="graph" entityName={String(selectedNode?.label || selectedNode?.name || "")} committeeId={committeeReference(selectedNode?.raw || selectedNode)} contextKey={String(selectedNode?.id || "")} />
     </PageShell>
   );
 }

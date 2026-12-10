@@ -1,3 +1,4 @@
+import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -2884,6 +2885,7 @@ export default function Vendors() {
       </div>
 
       <BackToTopButton />
+    <SharedConsultantEvidencePanel kind="vendor" entityName={String(activeVendor?.vendor_name || activeVendor?.name || "")} cycle={String(filters.cycle || "")} contextKey={String(activeVendor?.id || activeVendor?.vendor_id || "")} />
     </PageShell>
   );
 }

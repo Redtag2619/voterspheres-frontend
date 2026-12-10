@@ -1,3 +1,5 @@
+import {committeeReference} from "../lib/sharedConsultantEvidence.js";
+import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
 import {useCandidateCycleFilters} from "../hooks/useCandidateCycleFilters.js";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
@@ -2039,6 +2041,7 @@ export default function Candidates() {
       </div>
 
       <BackToTopButton />
+    <SharedConsultantEvidencePanel kind="candidate" entityName={String(selectedName || "")} committeeId={committeeReference(detailCandidate)} cycle={String(filters.cycle || "")} contextKey={String(selectedCandidateId || "")} />
     </PageShell>
   );
 }

@@ -1,3 +1,5 @@
+import {committeeReference} from "../lib/sharedConsultantEvidence.js";
+import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router-dom";
@@ -3088,6 +3090,7 @@ export default function PoliticalRelationshipGraph() {
 
       </div>
 
+    <SharedConsultantEvidencePanel kind="graph" entityName={String(selectedNode?.label || selectedNode?.name || "")} committeeId={committeeReference(selectedNode?.raw || selectedNode)} contextKey={String(selectedNode?.id || "")} />
     </PageShell>
 
   );

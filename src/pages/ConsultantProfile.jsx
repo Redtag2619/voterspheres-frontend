@@ -1,3 +1,4 @@
+import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -1166,6 +1167,7 @@ export default function ConsultantProfile() {
 
       )}
 
+    <SharedConsultantEvidencePanel kind="consultant" entityName={String(consultant?.name || consultant?.firm_name || "")} contextKey={String(id || "")} />
     </PageShell>
 
   );
