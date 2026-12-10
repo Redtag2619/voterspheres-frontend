@@ -1,3 +1,4 @@
+import DirectMailEvidencePanel from './DirectMailEvidencePanel';
 import DirectMailRecoveredEvidence from './DirectMailRecoveredEvidence.jsx';
 import SectionCard from '../ui/SectionCard';
 import EmptyState from '../ui/EmptyState';
@@ -18,6 +19,7 @@ export default function DirectMailDirectory({rows=[],total=0,loading=false,error
     <small>{row.contact_status} · Researched {row.research_date}</small>
     <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>{(row.sources||[]).filter(source=>web(source.url)).map(source=><a key={source.url} href={web(source.url)} target="_blank" rel="noreferrer">{source.label} source</a>)}</div>
     <DirectMailRecoveredEvidence row={row} />
+    <DirectMailEvidencePanel directoryId={row.directory_id}/>
    </article>)}</div>}
   </>}
  </SectionCard>;
