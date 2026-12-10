@@ -13,7 +13,7 @@ export default function DirectMailDirectory({rows=[],total=0,loading=false,error
     <div>Direct Mail · {row.state||'Location not assigned'}</div>
     <div>{row.services}</div>
     <small>{row.location_note}</small>
-    <div>{web(row.website)?<a href={web(row.website)} target="_blank" rel="noreferrer">Official website</a>:null}</div>
+    <div>{web(row.website)?<a href={web(row.website)} target="_blank" rel="noreferrer" style={{color:"#3b82f6",fontWeight:700,textDecoration:"underline",textUnderlineOffset:3}}>Official website</a>:null}</div>
     {row.email?<div>Public business email: <a href={`mailto:${row.email}`}>{row.email}</a></div>:null}
     {row.phone?<div>Public business phone: <a href={`tel:${String(row.phone).replace(/[^+\d]/g,'')}`}>{row.phone}</a></div>:null}
     <small>{row.contact_status} · Researched {row.research_date}</small>
