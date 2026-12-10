@@ -328,23 +328,60 @@ function OverlapPanel({ overlaps = [] }) {
 }
 
 function ExposurePanel({ exposure = [] }) {
+  const navigate = useNavigate();
   return (
-    <SectionCard title="Opposition Exposure" subtitle="Consultant and candidate relationships outside selected party filters.">
+    <SectionCard
+      title="Opposition Exposure"
+      subtitle="Historical candidate associations for review; opposition status is not established by this list."
+    >
+      <p style={{color:"var(--vs-text-muted)",fontSize:13}}>
+        These are stored relationships ranked by reported amount, not confirmed
+        conflicts or current clients. No reference party is applied by this view.
+        Open an entry for details or select the consultant to view their profile.
+      </p>
       <div className="vs-stack">
         {exposure.length ? exposure.map((item, index) => (
-          <div key={`${item.consultant_id}-${item.candidate_id}-${index}`} className="vs-card-muted" style={{ padding: 14, display: "grid", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <strong style={{ color: "var(--vs-text)" }}>{item.consultant_name}</strong>
-              <Badge tone="danger">Exposure</Badge>
+          <details
+            key={`${item.consultant_id}-${item.candidate_id}-${index}`}
+            className="vs-card-muted"
+            style={{padding:14,minWidth:0,overflowWrap:"anywhere"}}
+          >
+            <summary style={{cursor:"pointer",fontWeight:700,lineHeight:1.5}}>
+              {item.consultant_name} — {item.candidate_name || "Candidate not reported"}
+              {" · "}{item.candidate_party || "Party not reported"} · Review
+            </summary>
+            <div style={{display:"grid",gap:10,marginTop:12,minWidth:0}}>
+              {item.consultant_id ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/consultants/${encodeURIComponent(item.consultant_id)}`)}
+                  style={{
+                    appearance:"none",border:0,background:"transparent",
+                    padding:0,textAlign:"left",cursor:"pointer",
+                    color:"#3b82f6",fontWeight:700,
+                    textDecoration:"underline",overflowWrap:"anywhere"
+                  }}
+                >
+                  Open {item.consultant_name} profile
+                </button>
+              ) : null}
+              <div><strong>Candidate:</strong> {item.candidate_name || "Not reported"}</div>
+              <div><strong>Party:</strong> {item.candidate_party || "Not reported"}</div>
+              <div><strong>State:</strong> {item.candidate_state || "Not reported"}</div>
+              <div><strong>Office:</strong> {item.candidate_office || "Not reported"}</div>
+              <div><strong>Stored amount:</strong> {money(item.total_amount)}</div>
+              <div><strong>Stored transaction count:</strong> {item.transaction_count ?? "Not reported"}</div>
+              <div><strong>Last disbursement:</strong> {item.last_disbursement_date ? String(item.last_disbursement_date).slice(0,10) : "Not reported"}</div>
+              <div><strong>Stored confidence:</strong> {item.confidence ?? "Not reported"}</div>
+              <small style={{color:"var(--vs-text-muted)",lineHeight:1.5}}>
+                Amounts and counts come from existing stored associations.
+                This view does not reconcile amendments, verify firm identity,
+                establish a current client relationship, or prove a conflict.
+                Confidence is a stored matching signal, not an independent verification.
+              </small>
             </div>
-            <div style={{ color: "var(--vs-text-muted)", fontSize: 13 }}>{joinText([item.candidate_name, item.candidate_party || "Party N/A", item.candidate_state || "State N/A"])}</div>
-            <div className="vs-chip-row">
-              <Badge tone="info">{money(item.total_amount)}</Badge>
-              <Badge tone="accent">{item.transaction_count || 0} transactions</Badge>
-              <Badge tone="warning">Confidence {item.confidence || 0}</Badge>
-            </div>
-          </div>
-        )) : <EmptyState text="No opposition exposure records in the current loaded results." />}
+          </details>
+        )) : <EmptyState text="No stored exposure-review relationships in the current loaded results." />}
       </div>
     </SectionCard>
   );
