@@ -30,8 +30,8 @@ export default function DirectMailEvidencePanel({directoryId}){
      <small>Filing/amendment chain not reconciled. {row.directory_ids.length>1?'This version appears in multiple firm searches.':''}</small>
      <small>Transaction ID: {row.fields.transaction_id||'Not reported'} · Provider sub-ID: {row.fields.sub_id||'Not reported'}</small>
      <small>File: {row.fields.file_number||'Not reported'} · Report: {row.fields.report_type||'Not reported'} · Amendment: {row.fields.amendment_indicator||'Not reported'}</small>
-     {image(row.fields.image_number)&&<a href={image(row.fields.image_number)} target="_blank" rel="noopener noreferrer" style={{display:"inline-flex",alignItems:"center",padding:"10px 14px",margin:"8px 0",borderRadius:8,background:"#174ea6",color:"#ffffff",fontWeight:700,textDecoration:"underline",textUnderlineOffset:3}}>View FEC filing image</a>}
-     <div style={{marginTop:8,padding:12,borderRadius:8,border:"1px solid #a16207",background:"#fef3c7",color:"#422006",overflowWrap:"anywhere"}}><strong>Source payload SHA-256</strong><code style={{display:"block",marginTop:6,fontSize:12}}>{row.payload_sha256}</code></div>
+     {image(row.fields.image_number)&&<a href={image(row.fields.image_number)} target="_blank" rel="noopener noreferrer" style={{display:"inline-block",margin:"8px 0",color:"#3b82f6",fontWeight:700,textDecoration:"underline",textUnderlineOffset:3}}>View FEC filing image</a>}
+     <div style={{marginTop:8,color:"#d97706",overflowWrap:"anywhere"}}><strong>Source payload SHA-256</strong><code style={{display:"block",marginTop:6,fontSize:12,color:"inherit"}}>{row.payload_sha256}</code></div>
     </details>)}
     <div style={{display:'flex',gap:10,alignItems:'center'}}><button type="button" disabled={page<=1} onClick={()=>setPage(v=>v-1)}>Previous</button><span>Page {page}</span><button type="button" disabled={!data.has_more} onClick={()=>setPage(v=>v+1)}>Next</button></div>
    </>}
