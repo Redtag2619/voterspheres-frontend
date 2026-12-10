@@ -95,7 +95,7 @@ function ContactField({ label, value, href }) {
           href={href}
           target={href.startsWith("mailto:") || href.startsWith("tel:") ? undefined : "_blank"}
           rel="noreferrer"
-          style={{ color: "var(--vs-text)", fontWeight: 800, textDecoration: "none", wordBreak: "break-word" }}
+          style={{ color: ["Website","Email"].includes(label) ? "#3b82f6" : "var(--vs-text)", fontWeight: 800, textDecoration: ["Website","Email"].includes(label) ? "underline" : "none", textUnderlineOffset: 3, wordBreak: "break-word" }}
         >
           {value || "N/A"}
         </a>
@@ -152,8 +152,8 @@ function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile,
       <small>Consultant record ID: {getConsultantId(consultant) || "Not reported"}{grouped ? " · Separate legacy record; identity review pending" : ""}</small>
       <div>{mergedConsultant.category || "Specialty not reported"} · {mergedConsultant.state || "Location not assigned"}</div>
       {mergedConsultant.services ? <div>{mergedConsultant.services}</div> : null}
-      <div>{website ? <a href={website} target="_blank" rel="noreferrer">Listed website</a> : <small>Website not reported</small>}</div>
-      {email ? <div>Listed business email: <a href={`mailto:${email}`}>{email}</a></div> : null}
+      <div>{website ? <a href={website} target="_blank" rel="noreferrer" style={{color:"#3b82f6",fontWeight:700,textDecoration:"underline",textUnderlineOffset:3}}>Listed website</a> : <small>Website not reported</small>}</div>
+      {email ? <div>Listed business email: <a href={`mailto:${email}`} style={{color:"#3b82f6",fontWeight:700,textDecoration:"underline",textUnderlineOffset:3}}>{email}</a></div> : null}
       {phone ? <div>Listed business phone: <a href={`tel:${String(phone).replace(/[^+\d]/g, "")}`}>{phone}</a></div> : null}
       <small>Contact {contactStatus} · Source: {mergedConsultant.contact_source || mergedConsultant.source || "Not reported"}</small>
       {safeUrl(mergedConsultant.contact_source_url) ? <a href={safeUrl(mergedConsultant.contact_source_url)} target="_blank" rel="noreferrer">Contact source</a> : null}
