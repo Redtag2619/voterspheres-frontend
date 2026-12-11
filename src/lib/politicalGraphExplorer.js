@@ -24,7 +24,7 @@ export function normalizePoliticalGraph(result) {
   const ids=new Set(nodes.map(n=>n.id));let danglingEdges=0;
   const edges=[];
   result.edges.forEach((raw,i)=>{if(!raw||typeof raw!=='object'||Array.isArray(raw)){danglingEdges++;return;}const source=sourceId(raw),target=targetId(raw);if(!ids.has(source)||!ids.has(target)){danglingEdges++;return;}edges.push({key:`connection-${i}`,source,target,label:relationLabel(raw),raw});});
-  return {nodes,edges,issues:{missingNodes,ambiguousNodes,repeatedNodes,danglingEdges},illustrative:result.demo===true||result.mode==='demo',receivedNodes:result.nodes.length,receivedEdges:result.edges.length};
+  return {nodes,edges,sources:Array.isArray(result.sources)?result.sources:[],coverage:result.coverage||null,issues:{missingNodes,ambiguousNodes,repeatedNodes,danglingEdges},illustrative:result.demo===true||result.mode==='demo',receivedNodes:result.nodes.length,receivedEdges:result.edges.length};
 }
 export function graphCycle(raw) {return graphText(raw?.cycle??raw?.meta?.cycle??raw?.metadata?.cycle).trim();}
 export function graphState(raw) {return graphText(raw?.state_code??raw?.state??raw?.meta?.state_code??raw?.meta?.state??raw?.metadata?.state_code??raw?.metadata?.state).trim();}

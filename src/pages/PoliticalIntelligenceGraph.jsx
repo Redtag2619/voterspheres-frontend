@@ -15,7 +15,7 @@ export default function PoliticalIntelligenceGraph() {
   const scope=String(filters.state||'');
   const load=useCallback(()=>{
     setStatus({scope,loading:true,data:null,error:'',fetchedAt:null});
-    requests.current.run(async()=>normalizePoliticalGraph(await api.politicalIntelligenceGraph({state:scope})),
+    requests.current.run(async()=>normalizePoliticalGraph(await api.politicalIntelligenceGraph({})),
       data=>{setStatus({scope,loading:false,data,error:'',fetchedAt:new Date().toISOString()});setFocusId(current=>data.nodes.some(n=>n.id===current)?current:data.nodes[0]?.id||'');},
       error=>setStatus({scope,loading:false,data:null,error:error?.response?.data?.error||error?.message||'Unable to load the graph. Please retry.',fetchedAt:null}));
   },[scope]);
@@ -28,6 +28,7 @@ export default function PoliticalIntelligenceGraph() {
   const cycles=useMemo(()=>[...new Set((graph?.nodes||[]).map(n=>graphCycle(n.raw)).filter(Boolean))].sort(),[graph]);
   const graphFilters=useMemo(()=>({state:scope,type:filters.type,risk:filters.risk,relationship,cycle}),[scope,filters.type,filters.risk,relationship,cycle]);
   const entityMatches=useMemo(()=>searchableGraphNodes((graph?.nodes||[]).filter(n=>graphNodeMatches(n,graphFilters)),filters.q||''),[graph,graphFilters,filters.q]);
+  const unavailable=(graph?.sources||[]).filter(source=>source.status==='unavailable');
   const warnings=graph?Object.entries(graph.issues).filter(([,count])=>count>0):[];
   function clearFilters(){setFilters({...filters,q:'',state:'',type:'',risk:''});setRelationship('');setCycle('');}
   function resetView(){setFocusId(entityMatches[0]?.id||graph?.nodes[0]?.id||'');setResetToken(n=>n+1);}
@@ -51,6 +52,8 @@ export default function PoliticalIntelligenceGraph() {
       {status.scope!==scope||status.loading?<p role="status">Loading graph records…</p>:status.error?<div role="alert" className="pg-notice">{status.error} <button type="button" onClick={load}>Retry</button></div>:graph&&<>
         <div className="pg-stats" role="status"><span><strong>{graph.nodes.length}</strong> usable loaded entities</span><span><strong>{graph.edges.length}</strong> loaded connection records</span><span><strong>{entityMatches.length}</strong> entities match the search and entity filters</span></div>
         <p className="pge-muted">Fetched {new Date(status.fetchedAt).toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'})} CT. Counts describe this loaded response, not complete national coverage.</p>
+        {unavailable.length>0&&<p role="alert" className="pg-notice">Some backend sources could not be read: {unavailable.map(s=>s.source).join(', ')}. Their records are unavailable, not confirmed empty. Other saved records remain visible.</p>}
+        {graph.coverage?.omitted_nodes>0&&<p className="pg-notice">This response omits {graph.coverage.omitted_nodes} entities because of its display limit.</p>}
         {graph.illustrative&&<p className="pg-notice">The response identifies these records as demonstration data.</p>}
         {warnings.length>0&&<p className="pg-notice">Display integrity notices: {warnings.map(([key,count])=>`${count} ${warningLabels[key]}`).join('; ')}. Conflicting identities and unresolved endpoints are excluded from the map; no records were changed.</p>}
         {!graph.nodes.length?<p role="status">No graph entities were returned for this scope. Clear filters or refresh to check another scope.</p>:<>
