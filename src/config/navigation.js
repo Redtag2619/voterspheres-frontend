@@ -66,6 +66,7 @@ export const navigationSections = [
     "Research candidates and manage campaign finance, relationships, endorsements, and response.",
     "/candidates",
     [
+      item("Campaign Overview", "/campaign-workspace/overview", "Selected campaign updates, source evidence, open tasks, and latest report.", { featured: true }),
       item("Candidates", "/candidates", "Search candidates and open complete candidate intelligence profiles.", { featured: true }),
       item("Campaign Finance Intelligence", "/campaign-finance-intelligence", "FEC filings, receipts, spending, cash, committees, and PAC activity."),
       item("Donor Network", "/donors", "Donor relationships, contribution patterns, and cultivation opportunities."),

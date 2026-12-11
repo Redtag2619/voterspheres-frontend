@@ -1,6 +1,7 @@
 import {REPORT_PURPOSES,generatedReportFromResponse} from "../lib/intelligenceReportGeneration.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import {campaignId,assertCampaignReport,campaignLink} from "../lib/campaignOverview.js";
 import { api } from "../services/api";
 
 import PageShell from "../components/ui/PageShell";
@@ -214,8 +215,17 @@ function SignalRow({ item }) {
 }
 
 export default function IntelligenceReports() {
-  const [reports, setReports] = useState([]);
-  const [selectedReport, setSelectedReport] = useState(null);
+  const [overviewParams] = useSearchParams();
+  const scopedWorkspaceId = campaignId(overviewParams.get("workspace_id"));
+  const requestedReportId = campaignId(overviewParams.get("report_id"));
+  const invalidOverviewScope = (overviewParams.has("workspace_id")&&!scopedWorkspaceId)||(overviewParams.has("report_id")&&!requestedReportId);
+  const reportScopeRef = useRef(scopedWorkspaceId);
+  reportScopeRef.current = scopedWorkspaceId;
+  const invalidReportScopeRef = useRef(invalidOverviewScope);invalidReportScopeRef.current=invalidOverviewScope;
+  const [loadedReports, setReports] = useState([]);
+  const reports = invalidOverviewScope?[]:loadedReports.filter(r=>!scopedWorkspaceId||String(r.workspace_id??"")===scopedWorkspaceId);
+  const [storedReport, setSelectedReport] = useState(null);
+  const selectedReport = invalidOverviewScope || (scopedWorkspaceId&&String(storedReport?.workspace_id??"")!==scopedWorkspaceId) ? null : storedReport;
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
@@ -229,15 +239,19 @@ export default function IntelligenceReports() {
   function selectReport(report) { selectedRef.current = report; setSelectedReport(report); }
 
   const load = useCallback(async ({selectFirst=false}={}) => {
+    if(invalidReportScopeRef.current){setReports([]);setLoading(false);setError("Invalid campaign report scope. Return to Campaign Overview.");return;}
     const request=++listEpoch.current, selection=selectionEpoch.current;
     try {
       setLoading(true);setError("");
-      const result=await api.intelligenceReports();
+      const scopeId=reportScopeRef.current;
+      const result=scopeId?(await api.get("/intelligence-reports",{params:{workspace_id:scopeId},skipWorkspaceInjection:true})).data:await api.intelligenceReports();
       if(!mounted.current||request!==listEpoch.current)return;
-      const rows=arr(result);setReports(rows);
+      const scope=reportScopeRef.current;
+      const rows=arr(result).filter(r=>!scope||String(r.workspace_id??"")===scope);setReports(rows);
       if(selectFirst&&!selectedRef.current&&rows[0]?.id&&selection===selectionEpoch.current){
         const detail=await api.intelligenceReport(rows[0].id);
         if(mounted.current&&request===listEpoch.current&&selection===selectionEpoch.current&&!selectedRef.current&&String(detail?.report?.id)===String(rows[0].id)){
+          assertCampaignReport(detail.report,rows[0].id,reportScopeRef.current);
           selectedRef.current=detail.report;setSelectedReport(detail.report);
         }
       }
@@ -248,30 +262,35 @@ export default function IntelligenceReports() {
   }, []);
 
   useEffect(() => {
-    mounted.current=true;load({selectFirst:true});
+    mounted.current=true;selectReport(null);setReports([]);setMessage("");setGenerating(false);
+    if(invalidOverviewScope){setError("Invalid campaign or report link. Return to Campaign Overview and try again.");setLoading(false);}
+    else {load({selectFirst:!requestedReportId});if(requestedReportId)openReport(requestedReportId);}
     return()=>{mounted.current=false;selectionEpoch.current++;listEpoch.current++;};
-  }, [load]);
+  }, [load,scopedWorkspaceId,requestedReportId,invalidOverviewScope]);
 
   async function handleGenerate(payload) {
+    if(invalidOverviewScope){setError("Choose a valid campaign report scope before generating.");return;}
+    payload={...payload,workspace_id:scopedWorkspaceId?Number(scopedWorkspaceId):null};
     const request=++selectionEpoch.current;
     setGenerating(true);setError("");setMessage("");selectReport(null);
     try {
       const result=await api.generateIntelligenceReport(payload);
       if(!mounted.current||request!==selectionEpoch.current)return;
       const report=generatedReportFromResponse(result,payload);
+      if(scopedWorkspaceId)assertCampaignReport(report,report.id,scopedWorkspaceId);
       selectReport(report);setMessage("Report generated with type-specific sections and explicit coverage limits.");
       await load();
     } catch(err) {
       if(mounted.current&&request===selectionEpoch.current)setError(err?.response?.data?.error||err?.response?.data?.detail||err?.message||"Failed to generate report.");
-    } finally { if(mounted.current)setGenerating(false); }
+    } finally { if(mounted.current&&request===selectionEpoch.current)setGenerating(false); }
   }
 
   async function openReport(id) {
-    const request=++selectionEpoch.current;setError("");selectReport(null);
+    const request=++selectionEpoch.current;setError("");setGenerating(false);selectReport(null);
     try {
       const result=await api.intelligenceReport(id);
       if(!mounted.current||request!==selectionEpoch.current)return;
-      if(String(result?.report?.id)!==String(id))throw Error("Report response does not match the selected report.");
+      assertCampaignReport(result?.report,id,reportScopeRef.current);
       selectReport(result.report);
     } catch(err) { if(mounted.current&&request===selectionEpoch.current)setError(err?.response?.data?.error||err?.message||"Failed to open report."); }
   }
@@ -347,6 +366,7 @@ export default function IntelligenceReports() {
         { label: "Updated", value: lastUpdated || "Ready", dotClass: "vs-live-dot-success" },
       ]}
     >
+      {scopedWorkspaceId&&<p role="status">Campaign report scope: workspace #{scopedWorkspaceId}. Only explicitly assigned reports are listed. <Link to={campaignLink('/campaign-workspace/overview',scopedWorkspaceId)}>Back to Campaign Overview</Link></p>}
       <style>{`
         .reports-exec-ribbon {
           display: grid;

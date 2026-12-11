@@ -46,6 +46,7 @@ const ConsultantMarketplace = lazy(() => import("./pages/ConsultantMarketplace.j
 const AIChat = lazy(() => import("./pages/AIChat.jsx"));
 const AIWarRoom = lazy(() => import("./pages/AIWarRoom.jsx"));
 const CommandCenter = lazy(() => import("./pages/CommandCenter.jsx"));
+const CampaignOverview = lazy(() => import("./pages/CampaignOverview.jsx"));
 const CampaignWorkspace = lazy(() => import("./pages/CampaignWorkspace.jsx"));
 const CampaignWorkspaces = lazy(() => import("./pages/CampaignWorkspaces.jsx"));
 const AITacticalIntelligence = lazy(() => import("./pages/AITacticalIntelligence.jsx"));
@@ -271,6 +272,7 @@ function AppRoutes() {
               <Route path="/campaign-workspace" element={<CampaignWorkspaces />} />
               <Route path="/campaign-workspace/:id" element={<CampaignWorkspaces />} />
               <Route path="/ai-tactical" element={<AITacticalIntelligence />} />
+              <Route path="/campaign-workspace/overview" element={<CampaignOverview />} />
               <Route path="/workspaces" element={<CampaignWorkspaces />} />
               <Route path="/executive-intelligence" element={<CrossWorkspaceExecutiveDashboard />} />
               <Route path="/unified-executive-intelligence" element={<LegacyIntelligenceRedirect />} />

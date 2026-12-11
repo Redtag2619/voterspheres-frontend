@@ -86,6 +86,7 @@ const ROUTE_RULES = [
   { prefix: "/strategic-advisor", minimumPlan: "pro", entitlement: "advanced_ai" },
   { prefix: "/war-room", minimumPlan: "pro", entitlement: "war_room" },
   { prefix: "/ai-tactical", minimumPlan: "pro", entitlement: "campaign_operations" },
+  { prefix: "/campaign-workspace/overview", minimumPlan: "pro", entitlement: "campaign_operations" },
   { prefix: "/command-center", minimumPlan: "pro", entitlement: "campaign_operations" },
   { prefix: "/vendors", minimumPlan: "pro", entitlement: "vendor_network" },
   { prefix: "/mailops", minimumPlan: "starter", entitlement: "mailops_iv" },

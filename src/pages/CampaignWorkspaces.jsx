@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../services/api";
 
 import PageShell from "../components/ui/PageShell";
@@ -79,6 +79,7 @@ function WorkspaceRow({ item, selectedId, onSelect }) {
 }
 
 export default function CampaignWorkspaces() {
+  const {id:linkedWorkspaceId} = useParams();
   const [workspaces, setWorkspaces] = useState([]);
   const [selected, setSelected] = useState(null);
   const [intelligence, setIntelligence] = useState(null);
@@ -117,6 +118,7 @@ export default function CampaignWorkspaces() {
 
       setSelected((current) => {
         if (!rows.length) return null;
+        if (linkedWorkspaceId) return rows.find(item=>String(item.id)===String(linkedWorkspaceId)) || null;
         if (current?.id) {
           return rows.find((item) => String(item.id) === String(current.id)) || rows[0];
         }
@@ -230,7 +232,7 @@ export default function CampaignWorkspaces() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [linkedWorkspaceId]);
 
   useEffect(() => {
     loadIntelligence(selected);
@@ -556,6 +558,7 @@ export default function CampaignWorkspaces() {
                 </div>
 
                 <div className="cw-actions">
+                  <Link className="vs-button" to={`/campaign-workspace/overview?workspace_id=${encodeURIComponent(selected.id)}`}>Campaign Overview</Link>
                   <Link className="vs-button" to={`/campaign-workspace/${selected.id}`}>
                     Open Workspace
                   </Link>
