@@ -31,7 +31,7 @@ export function graphState(raw) {return graphText(raw?.state_code??raw?.state??r
 export function graphNodeMatches(node,filters={}) {
   const raw=node.raw;
   return (!filters.state||normalizeGraphState(graphState(raw)).toLowerCase()===normalizeGraphState(filters.state).toLowerCase()||graphText(raw.state).toLowerCase()===String(filters.state).toLowerCase())&&
-    (!filters.type||node.type===filters.type)&&(!filters.risk||graphText(raw.risk)===filters.risk)&&(!filters.cycle||graphCycle(raw)===filters.cycle);
+    (!filters.type||node.type===filters.type)&&(!filters.risk||graphText(raw.risk)===filters.risk)&&(!filters.cycle||graphCycle(raw)===filters.cycle||(node.type==='state'&&Array.isArray(raw.meta?.recorded_cycles)&&raw.meta.recorded_cycles.includes(filters.cycle)));
 }
 export function searchableGraphNodes(nodes,q='') {const text=q.trim().toLowerCase();return text?nodes.filter(n=>[n.id,n.label,n.type,JSON.stringify(n.raw)].join(' ').toLowerCase().includes(text)):nodes;}
 export function graphNeighborhood(graph,focusId,filters={}) {
