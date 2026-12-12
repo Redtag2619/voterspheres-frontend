@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { navigateDecisionAnswer } from "../lib/decisionBriefNavigation.js";
 import { Link } from "react-router-dom";
 
 import { fetchDecisionIntelligence } from "../api/decisionIntelligenceApi";
@@ -227,9 +228,9 @@ function ExecutivePercentCard({ title, value, subtitle, inverse = false }) {
   );
 }
 
-function DecisionRow({ decision, active, onClick }) {
+function DecisionRow({ decision, active, onClick, disabled = false }) {
   return (
-    <button type="button" className={active ? "edi-decision-row is-active" : "edi-decision-row"} onClick={onClick}>
+    <button type="button" className={active ? "edi-decision-row is-active" : "edi-decision-row"} onClick={onClick} disabled={disabled} aria-label={`Open answer: ${decision.title || "Executive decision"}`} aria-controls="edi-ai-recommendation-body edi-evidence-body">
       <div className="edi-row-header">
         <div>
           <div className="edi-kicker">Executive Decision Brief</div>
@@ -243,6 +244,7 @@ function DecisionRow({ decision, active, onClick }) {
         <FieldBlock label="Projected Strategic Impact Percentage" value={pct(decision.impact_score)} tone="active" />
         <FieldBlock label="Projected Execution Risk Percentage" value={pct(decision.risk_score)} tone="danger" />
       </div>
+      <p className="edi-answer-hint">View this decision's answer and supporting evidence</p>
     </button>
   );
 }
@@ -348,6 +350,26 @@ export default function ExecutiveDecisionIntelligence() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [answerSections, setAnswerSections] = useState({});
+  const [answerJump, setAnswerJump] = useState(null);
+
+  function revealAnswerSection(id) {
+    setAnswerSections(current => ({...current, [id]: true}));
+    setAnswerJump(current => ({id, workspaceId: activeWorkspaceId, request: (current?.request || 0) + 1}));
+  }
+
+  function openDecisionAnswer(id) {
+    setActiveDecisionId(id);
+    setAnswerSections(current => ({...current, "edi-ai-recommendation": true, "edi-evidence": true}));
+    setAnswerJump(current => ({id: "edi-ai-recommendation", workspaceId: activeWorkspaceId, request: (current?.request || 0) + 1}));
+  }
+
+  useEffect(() => {
+    if (!answerJump || loading || refreshing || String(answerJump.workspaceId) !== String(activeWorkspaceId)) return;
+    const frame = requestAnimationFrame(() => navigateDecisionAnswer(answerJump.id));
+    return () => cancelAnimationFrame(frame);
+  }, [answerJump, activeWorkspaceId, loading, refreshing]);
+
 
   const selectedWorkspace = useMemo(
     () => arr(workspaces).find((item) => String(item.id) === String(activeWorkspaceId)) || null,
@@ -356,6 +378,7 @@ export default function ExecutiveDecisionIntelligence() {
 
   const loadData = useCallback(async ({ quiet = false } = {}) => {
     if (loadingWorkspaces) return;
+    setAnswerJump(null);
     try {
       quiet ? setRefreshing(true) : setLoading(true);
       setError("");
@@ -437,6 +460,9 @@ export default function ExecutiveDecisionIntelligence() {
         .edi-section-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.8fr); gap: 18px; align-items: start; }
         .edi-decision-row, .edi-option-card, .edi-action-card, .edi-score-card, .edi-module-card, .edi-evidence-card, .edi-source-row, .edi-timeline-panel, .edi-recommendation-panel { border: 1px solid var(--vs-exec-border, var(--vs-border)); border-radius: 20px; background: rgba(15, 23, 42, 0.54); min-width: 0; }
         .edi-decision-row { width: 100%; color: inherit; padding: 18px; text-align: left; cursor: pointer; transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease; }
+        .edi-decision-row .edi-answer-hint { color: var(--vs-link, #60a5fa); font-weight: 700; }
+        .edi-decision-row:focus-visible { outline: 2px solid #60a5fa; outline-offset: 3px; }
+        .edi-decision-row:disabled { cursor: wait; opacity: .65; }
         .edi-decision-row:hover, .edi-decision-row.is-active { border-color: rgba(251, 146, 60, 0.50); background: rgba(251, 146, 60, 0.085); transform: translateY(-1px); }
         .edi-row-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
         .edi-kicker { color: var(--vs-brand-orange, #fb923c); font-size: 10px; font-weight: 950; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 7px; }
@@ -559,7 +585,8 @@ export default function ExecutiveDecisionIntelligence() {
                   <DecisionRow
                     decision={decision}
                     active={String(activeDecision?.id) === String(decision.id)}
-                    onClick={() => setActiveDecisionId(decision.id)}
+                    onClick={() => openDecisionAnswer(decision.id)}
+                    disabled={loading || refreshing || loadingWorkspaces || Boolean(error)}
                   />
                 )}
               />
@@ -570,6 +597,8 @@ export default function ExecutiveDecisionIntelligence() {
 
           <CollapsibleSection
             id="edi-ai-recommendation"
+            open={answerSections["edi-ai-recommendation"] ?? true}
+            onOpenChange={open => setAnswerSections(current => ({...current, "edi-ai-recommendation": open}))}
             title="AI Executive Recommendation"
             subtitle="Primary evidence-backed decision path with scoring, rationale, route, and source traceability."
             defaultOpen
@@ -593,6 +622,8 @@ export default function ExecutiveDecisionIntelligence() {
                     ))}
                   </div>
                   <div className="edi-toolbar-actions" style={{ marginTop: 18 }}>
+                    <button type="button" className="vs-button vs-button-secondary" aria-controls="edi-evidence-body" onClick={() => revealAnswerSection("edi-evidence")} disabled={!arr(activeDecision.evidence).length}>View supporting evidence ({arr(activeDecision.evidence).length})</button>
+                    <button type="button" className="vs-button vs-button-secondary" aria-controls="edi-actions-body" onClick={() => revealAnswerSection("edi-actions")} disabled={!arr(activeDecision.actions).length}>View action path ({arr(activeDecision.actions).length})</button>
                     <Link className="vs-button vs-button-primary" to={activeRoute}>Open Recommended Workflow</Link>
                     <Link className="vs-button vs-button-secondary" to="/command-center">Open Command Center</Link>
                   </div>
@@ -651,6 +682,8 @@ export default function ExecutiveDecisionIntelligence() {
 
               <CollapsibleSection
                 id="edi-evidence"
+                open={answerSections["edi-evidence"] ?? false}
+                onOpenChange={open => setAnswerSections(current => ({...current, "edi-evidence": open}))}
                 title="Decision Evidence Trace"
                 subtitle="Retrieved evidence supporting the selected decision, with direct routing back to the operating source."
                 defaultOpen={false}
@@ -690,6 +723,8 @@ export default function ExecutiveDecisionIntelligence() {
 
               <CollapsibleSection
                 id="edi-actions"
+                open={answerSections["edi-actions"] ?? false}
+                onOpenChange={open => setAnswerSections(current => ({...current, "edi-actions": open}))}
                 title="Executive Action Path"
                 subtitle="Accountable operational follow-through connected to the selected decision."
                 defaultOpen={false}
