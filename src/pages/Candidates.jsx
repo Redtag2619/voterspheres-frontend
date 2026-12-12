@@ -1,3 +1,4 @@
+import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
 import {committeeReference} from "../lib/sharedConsultantEvidence.js";
 import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
@@ -888,9 +889,10 @@ export default function Candidates() {
 
   const [data, setData] = useState(fallbackListData);
   const [candidateIntel, setCandidateIntel] = useState({ summary: {}, results: [], heat_map: {} });
-  const [selectedCandidateId, setSelectedCandidateId] = useState(null);
+  const [selectedCandidateId, setSelectedCandidateId] = useState(() => /^[1-9]\d*$/.test(searchParams.get("record_id") || "") ? searchParams.get("record_id") : null);
   const [selectedDetail, setSelectedDetail] = useState(fallbackDetail);
   useEffect(() => {
+    if (searchParams.get("record_id") && String(selectedCandidateId) === searchParams.get("record_id")) return;
     if (!workflow.scope.candidate_id) return;
     const match = data.results.find(item => String(item.fec_candidate_id || item.fec_id || "") === workflow.scope.candidate_id);
     setSelectedCandidateId(match?.id || null);
@@ -1030,6 +1032,7 @@ export default function Candidates() {
         const total = Number(payload?.total || results.length || 0);
 
         setData({ total, results });
+        if (/^[1-9]\d*$/.test(searchParams.get("record_id") || "") && String(selectedCandidateId) === searchParams.get("record_id")) return;
 
         if (results.length) {
           const preferred =
@@ -1760,6 +1763,7 @@ export default function Candidates() {
                   <Badge tone={getRiskTone(health)}>
                     {health.completed >= 5 ? "Operationally Ready" : health.completed >= 3 ? "Needs Review" : "Action Required"}
                   </Badge>
+                  <CreateOpportunityLink kind="candidate" entityKey={detailCandidate?.id} />
                   {profile?.admin_locked ? <Badge tone="warning">Admin Locked</Badge> : null}
                   <button type="button" className="vs-button vs-button-secondary" onClick={handleRefreshProfile} disabled={refreshingProfile}>
                     {refreshingProfile ? "Refreshing..." : "Refresh Profile"}

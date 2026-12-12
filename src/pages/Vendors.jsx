@@ -1,3 +1,4 @@
+import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
 import VendorSpendGroupDetails from "../components/vendors/VendorSpendGroupDetails.jsx";
 import {normalizeSpendGroup as normalizeVendorGroup,spendGroupDetails} from "../lib/vendorSpendGroups.js";
 import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
@@ -504,7 +505,7 @@ function mergeByVendorName(primaryRows = [], fecRows = []) {
 
   primaryRows.forEach((row) => {
     const key = String(row.name || row.vendor_name || "").toLowerCase();
-    if (key) map.set(key, row);
+    if (key) map.set(key, {...row, opportunity_record_id: row.id});
   });
 
   fecRows.forEach((row) => {
@@ -576,6 +577,7 @@ function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspect
         )}
 
         <div className="vs-vendor-row-actions">
+          <CreateOpportunityLink kind="vendor" entityKey={vendor.opportunity_record_id} />
           <button
             type="button"
             className="vs-button vs-button-secondary"
@@ -1086,6 +1088,15 @@ export default function Vendors() {
   const [creatingTaskId, setCreatingTaskId] = useState("");
   const [existingTaskIds, setExistingTaskIds] = useState(() => new Set());
   const [selectedVendor, setSelectedVendor] = useState(null);
+  useEffect(() => {
+    const key = new URLSearchParams(window.location.search).get('opportunity_vendor_id');
+    if (!/^[1-9]\d*$/.test(key || '')) return;
+    let current = true;
+    api.get('/revenue-pipeline/opportunities/preview', {params:{kind:'vendor',key}}).then(({data})=>{
+      if(current)setSelectedVendor({...data.fields,id:key,opportunity_record_id:key});
+    }).catch(e=>{if(current)setError(e.response?.data?.error||'Linked vendor record unavailable.');});
+    return()=>{current=false;};
+  }, []);
 
   const [sourceContext] = useState(initialUrl.source);
 
@@ -2588,7 +2599,7 @@ export default function Vendors() {
           </div>
         </div>
       </CollapsibleSection>
-      
+
       <CollapsibleSection
         id="vendors-groups"
         title="Vendor Spend Groups"
@@ -2913,6 +2924,7 @@ export default function Vendors() {
       </div>
 
       <BackToTopButton />
+    <CreateOpportunityLink kind="vendor" entityKey={activeVendor?.opportunity_record_id} />
     <SharedConsultantEvidencePanel kind="vendor" entityName={String(activeVendor?.vendor_name || activeVendor?.name || "")} cycle={String(filters.cycle || "")} contextKey={String(activeVendor?.id || activeVendor?.vendor_id || "")} />
     </PageShell>
   );

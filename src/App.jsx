@@ -1,12 +1,12 @@
 import { Suspense, lazy } from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";  
-import ErrorBoundary from "./components/ErrorBoundary.jsx"; 
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import VirtualTour from "./components/VirtualTour.jsx";
 import {WorkflowScopeProvider} from "./context/WorkflowScopeContext.jsx";
 import AppShell from "./components/AppShell";
 import RequirePermission from "./components/RequirePermission.jsx";
-import { ExecutiveFiltersProvider } from "./context/ExecutiveFiltersContext.jsx"; 
-import { DemoModeProvider } from "./context/DemoModeContext.jsx"; 
+import { ExecutiveFiltersProvider } from "./context/ExecutiveFiltersContext.jsx";
+import { DemoModeProvider } from "./context/DemoModeContext.jsx";
 import { WorkspaceProvider } from "./context/WorkspaceContext.jsx";
 import { useAuth } from "./context/AuthContext.jsx";
 import { PERMISSIONS } from "./lib/permissions.js";
@@ -90,6 +90,7 @@ const LaunchQACenter = lazy(() => import("./pages/LaunchQACenter.jsx"));
 const LaunchReadinessDashboard = lazy(() => import("./pages/LaunchReadinessDashboard.jsx"));
 const DatabaseStabilityCenter = lazy(() => import("./pages/DatabaseStabilityCenter.jsx"));
 const RevenuePipeline = lazy(() => import("./pages/RevenuePipeline.jsx"));
+const OpportunityWorkspace = lazy(() => import("./pages/OpportunityWorkspace.jsx"));
 const LaunchAssetCenter = lazy(() => import("./pages/LaunchAssetCenter.jsx"));
 const BetaOnboardingCenter = lazy(() => import("./pages/BetaOnboardingCenter.jsx"));
 const LaunchDataSeeder = lazy(() => import("./pages/LaunchDataSeeder.jsx"));
@@ -313,6 +314,7 @@ function AppRoutes() {
               <Route path="/launch-readiness" element={<LaunchReadinessDashboard />} />
               <Route path="/database-stability" element={<DatabaseStabilityCenter />} />
               <Route path="/revenue-pipeline" element={<RevenuePipeline />} />
+              <Route path="/revenue-pipeline/opportunities/:id" element={<OpportunityWorkspace />} />
               <Route path="/launch-assets" element={<LaunchAssetCenter />} />
               <Route path="/beta-onboarding" element={<BetaOnboardingCenter />} />
               <Route path="/launch-data-seeder" element={<LaunchDataSeeder />} />

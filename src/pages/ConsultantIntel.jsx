@@ -1,3 +1,4 @@
+import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
 import {groupConsultantNames} from "../lib/consultantNameGroups.js";
 import VendorLedgerPanel from "../components/consultants/VendorLedgerPanel.jsx";
 import DirectMailDirectory from "../components/consultants/DirectMailDirectory.jsx";
@@ -149,6 +150,7 @@ function ConsultantCard({ consultant, grouped = false, expanded, loadingProfile,
   return (
     <article className="vs-card-muted" style={{ padding: 16, minWidth: 0, overflowWrap: "anywhere", display: "grid", gap: 10 }}>
       <h3 style={{margin:0}}>{name}</h3>
+      <CreateOpportunityLink kind="consultant" entityKey={getConsultantId(consultant)} />
       <small>Consultant record ID: {getConsultantId(consultant) || "Not reported"}{grouped ? " · Separate legacy record; identity review pending" : ""}</small>
       <div>{mergedConsultant.category || "Specialty not reported"} · {mergedConsultant.state || "Location not assigned"}</div>
       {mergedConsultant.services ? <div>{mergedConsultant.services}</div> : null}

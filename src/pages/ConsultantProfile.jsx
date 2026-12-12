@@ -1,3 +1,4 @@
+import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
 import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
 import { useEffect, useMemo, useState } from "react";
 
@@ -15,7 +16,7 @@ import Badge from "../components/ui/Badge";
 
 import EmptyState from "../components/ui/EmptyState";
 
- 
+
 
 function money(value) {
 
@@ -29,7 +30,7 @@ function money(value) {
 
 }
 
- 
+
 
 function tone(score) {
 
@@ -45,7 +46,7 @@ function tone(score) {
 
 }
 
- 
+
 
 function riskTone(value) {
 
@@ -61,7 +62,7 @@ function riskTone(value) {
 
 }
 
- 
+
 
 function safeText(value, fallback = "N/A") {
 
@@ -71,7 +72,7 @@ function safeText(value, fallback = "N/A") {
 
 }
 
- 
+
 
 function safeUrl(value) {
 
@@ -87,7 +88,7 @@ function safeUrl(value) {
 
 }
 
- 
+
 
 function joinText(values = []) {
 
@@ -95,13 +96,13 @@ function joinText(values = []) {
 
 }
 
- 
+
 
 function BarRow({ label, value, amount, max }) {
 
   const width = max > 0 ? Math.max(4, Math.round((Number(amount || 0) / max) * 100)) : 0;
 
- 
+
 
   return (
 
@@ -127,7 +128,7 @@ function BarRow({ label, value, amount, max }) {
 
 }
 
- 
+
 
 function ContactCard({ consultant, onEnrich, enriching }) {
 
@@ -145,7 +146,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
   const status = consultant?.contact_status || "missing";
 
- 
+
 
   return (
 
@@ -179,7 +180,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
       </div>
 
- 
+
 
       <div className="vs-grid-4" style={{ marginTop: 12 }}>
 
@@ -191,7 +192,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
         </div>
 
- 
+
 
         <div className="vs-card-muted" style={{ padding: 12, display: "grid", gap: 6 }}>
 
@@ -201,7 +202,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
         </div>
 
- 
+
 
         <div className="vs-card-muted" style={{ padding: 12, display: "grid", gap: 6 }}>
 
@@ -211,7 +212,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
         </div>
 
- 
+
 
         <div className="vs-card-muted" style={{ padding: 12, display: "grid", gap: 6 }}>
 
@@ -223,7 +224,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
       </div>
 
- 
+
 
       {address ? (
 
@@ -235,7 +236,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
       ) : null}
 
- 
+
 
       {consultant?.contact_source_url ? (
 
@@ -253,7 +254,7 @@ function ContactCard({ consultant, onEnrich, enriching }) {
 
 }
 
- 
+
 
 function normalizeRiskFlag(flag, index) {
 
@@ -275,7 +276,7 @@ function normalizeRiskFlag(flag, index) {
 
   }
 
- 
+
 
   if (!flag || typeof flag !== "object") {
 
@@ -293,7 +294,7 @@ function normalizeRiskFlag(flag, index) {
 
   }
 
- 
+
 
   const label =
 
@@ -313,7 +314,7 @@ function normalizeRiskFlag(flag, index) {
 
     `Risk flag ${index + 1}`;
 
- 
+
 
   const detail =
 
@@ -325,7 +326,7 @@ function normalizeRiskFlag(flag, index) {
 
     (flag.message && flag.message !== label ? flag.message : "");
 
- 
+
 
   return {
 
@@ -351,7 +352,7 @@ function normalizeRiskFlag(flag, index) {
 
 }
 
- 
+
 
 function RiskFlags({ flags = [] }) {
 
@@ -361,7 +362,7 @@ function RiskFlags({ flags = [] }) {
 
     .filter((flag) => flag.label);
 
- 
+
 
   return (
 
@@ -485,7 +486,7 @@ function RiskFlags({ flags = [] }) {
 
 }
 
- 
+
 
 function RelationshipRow({ row = {} }) {
 
@@ -499,7 +500,7 @@ function RelationshipRow({ row = {} }) {
 
     "Candidate";
 
- 
+
 
   const geography =
 
@@ -509,7 +510,7 @@ function RelationshipRow({ row = {} }) {
 
     "State N/A";
 
- 
+
 
   const office =
 
@@ -519,7 +520,7 @@ function RelationshipRow({ row = {} }) {
 
     "Office N/A";
 
- 
+
 
   const party =
 
@@ -529,7 +530,7 @@ function RelationshipRow({ row = {} }) {
 
     "Party N/A";
 
- 
+
 
   const amount =
 
@@ -541,7 +542,7 @@ function RelationshipRow({ row = {} }) {
 
     0;
 
- 
+
 
   const transactionCount =
 
@@ -553,7 +554,7 @@ function RelationshipRow({ row = {} }) {
 
     0;
 
- 
+
 
   const confidence =
 
@@ -565,7 +566,7 @@ function RelationshipRow({ row = {} }) {
 
     0;
 
- 
+
 
   const lastActivity =
 
@@ -577,7 +578,7 @@ function RelationshipRow({ row = {} }) {
 
     "";
 
- 
+
 
   const purpose =
 
@@ -589,7 +590,7 @@ function RelationshipRow({ row = {} }) {
 
     "";
 
- 
+
 
   return (
 
@@ -665,7 +666,7 @@ function RelationshipRow({ row = {} }) {
 
       </div>
 
- 
+
 
       <div className="vs-chip-row">
 
@@ -687,7 +688,7 @@ function RelationshipRow({ row = {} }) {
 
       </div>
 
- 
+
 
       {row.committee_name ? (
 
@@ -699,7 +700,7 @@ function RelationshipRow({ row = {} }) {
 
       ) : null}
 
- 
+
 
       {purpose ? (
 
@@ -731,15 +732,15 @@ function RelationshipRow({ row = {} }) {
 
 }
 
- 
 
- 
+
+
 
 function MixPanel({ title, subtitle, rows = [], labelKey, amountKey = "total_amount", countKey = "candidate_count" }) {
 
   const max = Math.max(...rows.map((row) => Number(row[amountKey] || 0)), 0);
 
- 
+
 
   return (
 
@@ -773,7 +774,7 @@ function MixPanel({ title, subtitle, rows = [], labelKey, amountKey = "total_amo
 
 }
 
- 
+
 
 function SharedNetworkPanel({ rows = [] }) {
 
@@ -823,7 +824,7 @@ function SharedNetworkPanel({ rows = [] }) {
 
 }
 
- 
+
 
 function TimelinePanel({ snapshots = [] }) {
 
@@ -871,7 +872,7 @@ function TimelinePanel({ snapshots = [] }) {
 
 }
 
- 
+
 
 export default function ConsultantProfile() {
 
@@ -883,11 +884,11 @@ export default function ConsultantProfile() {
 
   const [error, setError] = useState("");
 
-  const [profile, setProfile] = useState(null);  
+  const [profile, setProfile] = useState(null);
 
   const [enrichingContact, setEnrichingContact] = useState(false);
 
- 
+
 
   async function enrichContact() {
 
@@ -911,7 +912,7 @@ export default function ConsultantProfile() {
 
   }
 
- 
+
 
   async function loadProfile() {
 
@@ -921,7 +922,7 @@ export default function ConsultantProfile() {
 
       setError("");
 
- 
+
 
       const result = await api
 
@@ -929,7 +930,7 @@ export default function ConsultantProfile() {
 
         .then((response) => response.data);
 
- 
+
 
       setProfile(result || null);
 
@@ -945,7 +946,7 @@ export default function ConsultantProfile() {
 
   }
 
- 
+
 
   useEffect(() => {
 
@@ -953,7 +954,7 @@ export default function ConsultantProfile() {
 
   }, [id]);
 
- 
+
 
   const consultant = profile?.consultant || null;
 
@@ -961,7 +962,7 @@ export default function ConsultantProfile() {
 
   const summary = profile?.summary || {};
 
- 
+
 
   const topRelationships = useMemo(() => {
 
@@ -973,7 +974,7 @@ export default function ConsultantProfile() {
 
   }, [relationships]);
 
- 
+
 
   return (
 
@@ -997,7 +998,7 @@ export default function ConsultantProfile() {
 
       ) : null}
 
- 
+
 
       {loading ? (
 
@@ -1021,6 +1022,7 @@ export default function ConsultantProfile() {
 
               <div className="vs-inline-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
 
+                <CreateOpportunityLink kind="consultant" entityKey={consultant.id} />
                 <button type="button" className="vs-button vs-button-secondary" onClick={() => navigate("/consultant-intel")}>Back to Consultant Intel</button>
 
                 <Link className="vs-button" to={`/relationship-graph?consultant=${encodeURIComponent(consultant.name || consultant.firm_name || "")}`}>Open Graph</Link>
@@ -1043,7 +1045,7 @@ export default function ConsultantProfile() {
 
             </div>
 
- 
+
 
             <div className="vs-banner" style={{ marginTop: 14 }}>
 
@@ -1053,7 +1055,7 @@ export default function ConsultantProfile() {
 
           </SectionCard>
 
- 
+
 
           <div className="vs-grid-4">
 
@@ -1067,15 +1069,15 @@ export default function ConsultantProfile() {
 
           </div>
 
- 
+
 
           <ContactCard consultant={consultant} onEnrich={enrichContact} enriching={enrichingContact} />
 
- 
+
 
           <RiskFlags flags={profile.risk_flags || []} />
 
- 
+
 
           <div className="vs-grid-2" style={{ alignItems: "start" }}>
 
@@ -1091,7 +1093,7 @@ export default function ConsultantProfile() {
 
             />
 
- 
+
 
             <MixPanel
 
@@ -1107,7 +1109,7 @@ export default function ConsultantProfile() {
 
           </div>
 
- 
+
 
           <div className="vs-grid-2" style={{ alignItems: "start" }}>
 
@@ -1123,7 +1125,7 @@ export default function ConsultantProfile() {
 
             />
 
- 
+
 
             <MixPanel
 
@@ -1139,15 +1141,15 @@ export default function ConsultantProfile() {
 
           </div>
 
- 
+
 
           <SharedNetworkPanel rows={profile.shared_network || []} />
 
- 
+
 
           <TimelinePanel snapshots={profile.influence_timeline || []} />
 
- 
+
 
           <SectionCard title="Candidate Relationship History" subtitle="FEC-derived consultant-to-candidate relationships and payment footprint.">
 

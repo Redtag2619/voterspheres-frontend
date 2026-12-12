@@ -1,3 +1,5 @@
+import {Link} from "react-router-dom";
+import LinkedOpportunityList from "../components/opportunities/LinkedOpportunityList.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../services/api";
 
@@ -268,6 +270,7 @@ export default function RevenuePipeline() {
         { label: "Updated", value: lastUpdated || "Ready", dotClass: "vs-live-dot-success" },
       ]}
     >
+      <LinkedOpportunityList />
       <style>{`
         .pipeline-grid {
           display: grid;
@@ -603,6 +606,7 @@ export default function RevenuePipeline() {
                           </div>
 
                           <div className="pipeline-button-row">
+                            {deal.workflow_linked ? <Link to={"/revenue-pipeline/opportunities/"+deal.id}>Open opportunity workspace</Link> : <>
                             <button className="pipeline-mini-button" onClick={() => editDeal(deal)}>Edit</button>
                             {STAGES.filter((s) => s !== deal.stage).slice(0, 4).map((nextStage) => (
                               <button
@@ -621,6 +625,7 @@ export default function RevenuePipeline() {
                             >
                               Delete
                             </button>
+                            </>}
                           </div>
                         </div>
                       ))
