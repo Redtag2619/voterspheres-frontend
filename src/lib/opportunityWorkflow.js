@@ -1,5 +1,10 @@
 export const stages=['lead','prospect','qualified','proposal','won','lost'];
 export function opportunityCreateUrl(kind,key) {
+  if(kind==='vendor_payee'){
+    let pair;try{pair=JSON.parse(key);}catch{return null;}
+    if(!Array.isArray(pair)||pair.length!==2||!Number.isInteger(pair[0])||pair[0]<1900||pair[0]>2200||pair[0]%2||typeof pair[1]!=='string'||!pair[1].trim()||pair[1].length>200)return null;
+    return '/revenue-pipeline/opportunities/new?'+new URLSearchParams({kind,key:JSON.stringify(pair)});
+  }
   if(!['candidate','consultant','vendor','directory'].includes(kind))return null;
   const value=String(key??'');
   if(kind==='directory'?!/^web:[a-z0-9.-]+$/.test(value):!/^[1-9]\d{0,9}$/.test(value)||Number(value)>2147483647)return null;

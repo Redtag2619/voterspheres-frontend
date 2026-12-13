@@ -24,6 +24,6 @@ test('existing pages retain current components and add opportunity navigation un
   assert.match(read('pages/Candidates.jsx'),/CreateOpportunityLink kind="candidate" entityKey=\{detailCandidate\?\.id\}/);
   assert.match(read('pages/ConsultantIntel.jsx'),/getConsultantId\(consultant\)/);
   assert.match(read('components/consultants/DirectMailDirectory.jsx'),/kind="directory" entityKey=\{row.directory_id\}/);
-  const vendor=read('pages/Vendors.jsx');assert.match(vendor,/opportunity_record_id: row.id/);assert.match(vendor,/entityKey=\{vendor.opportunity_record_id\}/);
+  const vendor=read('pages/Vendors.jsx');assert.match(vendor,/opportunity_record_id: row.id/);assert.match(vendor,/<VendorOpportunityAction vendor=\{vendor\} cycle=\{cycle\}/);
   const page=read('pages/OpportunityWorkspace.jsx');assert.match(page,/revision:data.opportunity.revision/);assert.match(page,/review_source_hash:data.current_source\?\.hash/);assert.match(page,/Reload and discard unsaved edits/);assert.doesNotMatch(page,/dangerouslySetInnerHTML|localStorage.*notes/);
 });

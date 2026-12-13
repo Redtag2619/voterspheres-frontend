@@ -1,4 +1,5 @@
-import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
+import VendorOpportunityAction from "../components/vendors/VendorOpportunityAction.jsx";
+import {savedVendorTask,vendorTaskHref,revealVendorGraph} from "../lib/vendorCardActions.js";
 import VendorSpendGroupDetails from "../components/vendors/VendorSpendGroupDetails.jsx";
 import {normalizeSpendGroup as normalizeVendorGroup,spendGroupDetails} from "../lib/vendorSpendGroups.js";
 import SharedConsultantEvidencePanel from "../components/consultants/SharedConsultantEvidencePanel.jsx";
@@ -431,10 +432,8 @@ function buildStateCoverage(vendors = [], selectedGroup = "All") {
 }
 
 function getActionKey(action = {}, fallback = "") {
-  return String(
-    action.id ||
-      `${action.state || "National"}-${action.title || fallback || "vendor-action"}`
-  );
+  const key=String(action.id || `${action.state || "National"}-${action.title || fallback || "vendor-action"}`);
+  return action.cycle ? `${key}-cycle-${action.cycle}` : key;
 }
 
 function getInitialUrlParams() {
@@ -470,7 +469,7 @@ function goToCommandCenter(params = {}) {
   if (params.group) query.set("group", params.group);
   query.set("source", params.source || "vendor-network");
   const queryString = query.toString();
-  window.location.href = queryString ? `/command-center?${queryString}` : "/command-center";
+  window.location.href = (queryString ? `/command-center?${queryString}` : "/command-center") + "#command-execution-section";
 }
 
 function goToStateOperations(state, group = "All") {
@@ -531,7 +530,7 @@ function mergeByVendorName(primaryRows = [], fecRows = []) {
   return [...map.values()];
 }
 
-function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspectVendor }) {
+function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateCommandTask, onInspectVendor }) {
   const name = vendor.name || vendor.vendor_name || "Unnamed Vendor";
   const category = vendor.category || "Campaign Vendor";
   const state = vendor.state || vendor.primary_state || "Unknown";
@@ -577,7 +576,7 @@ function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspect
         )}
 
         <div className="vs-vendor-row-actions">
-          <CreateOpportunityLink kind="vendor" entityKey={vendor.opportunity_record_id} />
+          <VendorOpportunityAction vendor={vendor} cycle={cycle} />
           <button
             type="button"
             className="vs-button vs-button-secondary"
@@ -597,6 +596,8 @@ function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspect
           <button
             type="button"
             className="vs-button"
+            disabled={taskState?.pending}
+            aria-busy={Boolean(taskState?.pending)}
             onClick={() => onCreateCommandTask?.({
               title: `Review ${name}`,
               detail: services,
@@ -604,10 +605,12 @@ function VendorRow({ vendor, highlighted = false, onCreateCommandTask, onInspect
               owner: "Operations",
               priority: isModeled ? "High" : "Medium",
               vendor_name: name,
+              cycle,
             })}
           >
-            Create Command Task
+            {taskState?.pending ? "Creating task..." : "Create Command Task"}
           </button>
+          {taskState?.error ? <span role="alert" style={{overflowWrap:"anywhere"}}>{taskState.error}</span> : null}
         </div>
       </div>
     </div>
@@ -811,7 +814,7 @@ function SpendCategoryRow({ item }) {
   );
 }
 
-function VendorMiniRow({ vendor }) {
+function VendorMiniRow({ vendor,cycle }) {
   const name = vendor.vendor_name || vendor.name || "Unnamed Vendor";
   const group = vendor.vendor_group || normalizeVendorGroup(vendor.category, vendor.services || vendor.description);
   const isModeled = vendor.source === "modeled_baseline";
@@ -825,7 +828,7 @@ function VendorMiniRow({ vendor }) {
         { label: "Transactions", value: isModeled ? "Baseline" : vendor.transaction_count || vendor.fec_transaction_count || 1 },
         { label: "Committees", value: vendor.committee_count || "—" },
       ]}
-      right={<Badge tone={isModeled ? "demo" : "info"}>{group}</Badge>}
+      right={<div style={{display:"grid",gap:8}}><Badge tone={isModeled ? "demo" : "info"}>{group}</Badge><VendorOpportunityAction vendor={vendor} cycle={cycle} /></div>}
     />
   );
 }
@@ -1059,10 +1062,18 @@ export default function Vendors() {
     setGroupDetailsOpen(true);
     setGroupDetailsRequest(value => value + 1);
   }
+  const [graphRequest,setGraphRequest] = useState(0);
+  const taskRequests = useRef(new Set());
+  const [taskStates,setTaskStates] = useState({});
   function inspectSpendGroupVendor(vendor) {
     setSelectedVendor(vendor);
-    window.requestAnimationFrame(() => vendorDirectoryRef.current?.scrollIntoView({behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));
+    setGraphRequest(value=>value+1);
   }
+  useEffect(()=>{
+    if(!graphRequest)return;
+    const frame=window.requestAnimationFrame(()=>revealVendorGraph(vendorDirectoryRef.current));
+    return()=>window.cancelAnimationFrame(frame);
+  },[graphRequest]);
 
 
   const [rows, setRows] = useState([]);
@@ -1089,11 +1100,14 @@ export default function Vendors() {
   const [existingTaskIds, setExistingTaskIds] = useState(() => new Set());
   const [selectedVendor, setSelectedVendor] = useState(null);
   useEffect(() => {
-    const key = new URLSearchParams(window.location.search).get('opportunity_vendor_id');
-    if (!/^[1-9]\d*$/.test(key || '')) return;
+    const params=new URLSearchParams(window.location.search);
+    const payeeKey=params.get('opportunity_payee_key');
+    const key=payeeKey||params.get('opportunity_vendor_id');
+    const kind=payeeKey?'vendor_payee':'vendor';
+    if (!key || !payeeKey&&!/^[1-9]\d*$/.test(key)) return;
     let current = true;
-    api.get('/revenue-pipeline/opportunities/preview', {params:{kind:'vendor',key}}).then(({data})=>{
-      if(current)setSelectedVendor({...data.fields,id:key,opportunity_record_id:key});
+    api.get('/revenue-pipeline/opportunities/preview', {params:{kind,key}}).then(({data})=>{
+      if(current)setSelectedVendor({...data.fields,id:kind==='vendor'?key:undefined,opportunity_record_id:kind==='vendor'?key:undefined});
     }).catch(e=>{if(current)setError(e.response?.data?.error||'Linked vendor record unavailable.');});
     return()=>{current=false;};
   }, []);
@@ -1208,7 +1222,7 @@ export default function Vendors() {
 
         if (!active) return;
 
-        setFecRows(normalizeList(data, ["results", "vendors", "rows"]));
+        setFecRows(normalizeList(data, ["results", "vendors", "rows"]).map(row=>({...row,opportunity_cycle:data?.cycle || filters.cycle})));
         setFecCategories(normalizeList(data?.categories, ["categories", "results"]));
         setFecStates(normalizeList(data?.states, ["states", "results"]));
 
@@ -1442,47 +1456,32 @@ export default function Vendors() {
   }
 
   async function createVendorTask(action = {}) {
-    const taskKey = getActionKey(action);
-
+    const taskKey=getActionKey(action);
+    if(taskRequests.current.has(taskKey))return {ok:false,error:"A task request for this vendor is already in progress."};
+    taskRequests.current.add(taskKey);
+    setCreatingTaskId(taskKey);
+    setTaskStates(prev=>({...prev,[taskKey]:{pending:true,error:''}}));
+    setTaskMessage(`Creating task: ${action.title || 'Review vendor coverage'}`);
     try {
-      setCreatingTaskId(taskKey);
-      setTaskMessage(
-        `Creating task: ${action.title || "Review vendor coverage"}`
-      );
-
-      const result = await api.createTask?.({
-        title: action.title || "Review vendor coverage",
-        description:
-          action.detail || "Generated from Vendor Network intelligence.",
-        source: "vendor_network",
-        state: action.state || "National",
-        office: "Statewide",
-        priority: action.priority === "High" ? "high" : "medium",
-        status: "open",
-        assigned_to: action.owner || "Operations",
-        due_label: action.priority === "High" ? "Today" : action.due || "This Week",
-        metadata: {
-          vendor_action_id: taskKey,
-          vendor_action: action,
-        },
+      if(typeof api.createTask!=='function')throw Error('Task creation is unavailable. Reload and retry.');
+      const result=await api.createTask({
+        title:action.title || 'Review vendor coverage',description:action.detail || 'Generated from Vendor Network intelligence.',
+        source:'vendor_network',state:action.state || 'National',office:'Statewide',priority:action.priority==='High'?'high':'medium',
+        status:'open',assigned_to:action.owner || 'Operations',due_label:action.priority==='High'?'Today':action.due || 'This Week',
+        metadata:{vendor_action_id:taskKey,vendor_action:action}
       });
-
-      setExistingTaskIds((prev) => {
-        const next = new Set(prev);
-        next.add(taskKey);
-        return next;
-      });
-
-      if (result?.duplicate) {
-        setTaskMessage(`Task exists: ${action.title || "Review vendor coverage"}`);
-        return;
-      }
-
-      setTaskMessage(`Task created: ${action.title || "Review vendor coverage"}`);
-    } catch (err) {
-      setTaskMessage(err?.message || "Failed to create vendor task.");
+      const task=savedVendorTask(result);
+      setExistingTaskIds(prev=>new Set([...prev,taskKey]));
+      setTaskMessage(`${result.duplicate?'Opening existing':'Opening saved'} task: ${task.title || action.title}`);
+      window.location.assign(vendorTaskHref(task));
+      return {ok:true,task};
+    } catch(err) {
+      const error=err?.response?.data?.error || err?.message || 'Failed to create vendor task.';
+      setTaskMessage(error);setTaskStates(prev=>({...prev,[taskKey]:{pending:false,error}}));
+      return {ok:false,error};
     } finally {
-      setCreatingTaskId("");
+      taskRequests.current.delete(taskKey);setCreatingTaskId('');
+      setTaskStates(prev=>({...prev,[taskKey]:{...prev[taskKey],pending:false}}));
     }
   }
 
@@ -2544,6 +2543,8 @@ export default function Vendors() {
                       <VendorMiniRow
                         key={vendor.id || vendor.vendor_id || `${vendor.vendor_name}-${index}`}
                         vendor={vendor}
+                        cycle={vendor.opportunity_cycle || filters.cycle}
+                        taskState={taskStates[getActionKey({title:`Review ${vendor.name || vendor.vendor_name || "Unnamed Vendor"}`,state:vendor.state || vendor.primary_state || "Unknown",cycle:vendor.opportunity_cycle || filters.cycle})]}
                       />
                     ))
                 )}
@@ -2650,9 +2651,11 @@ export default function Vendors() {
               renderItem={(vendor) => (
                 <VendorRow
                   vendor={vendor}
+                  cycle={vendor.opportunity_cycle || filters.cycle}
+                  taskState={taskStates[getActionKey({title:`Review ${vendor.name || vendor.vendor_name || "Unnamed Vendor"}`,state:vendor.state || vendor.primary_state || "Unknown",cycle:vendor.opportunity_cycle || filters.cycle})]}
                   highlighted={false}
                   onCreateCommandTask={createVendorTask}
-                  onInspectVendor={setSelectedVendor}
+                  onInspectVendor={inspectSpendGroupVendor}
                 />
               )}
             />
@@ -2759,11 +2762,12 @@ export default function Vendors() {
       </div>
 
       <div className="vs-vendor-balanced-grid">
-        <div id="vendors-directory" ref={vendorDirectoryRef}>
+        <div id="vendors-directory" ref={vendorDirectoryRef} tabIndex={-1} style={{scrollMarginTop:132}}>
           {activeVendor ? (
             <PoliticalGraphContextPanel
+              key={JSON.stringify([activeVendor.opportunity_record_id || "",activeVendor.vendor_name || activeVendor.name,activeVendor.state || activeVendor.primary_state || ""])}
               entityType="vendor"
-              entityId={activeVendor.id || activeVendor.vendor_id}
+              entityId={activeVendor.opportunity_record_id || ""}
               entityName={activeVendor.vendor_name || activeVendor.name}
               state={
                 activeVendor.state ||
@@ -2771,7 +2775,7 @@ export default function Vendors() {
                 activeVendor.payee_state
               }
               title="Vendor Relationship Graph"
-              subtitle="Candidates, states, tasks, donors, and endorsements connected to this vendor."
+              subtitle={activeVendor.opportunity_record_id ? "Recorded relationship context for the selected vendor." : "Reported payee-name context. Matching names do not establish a verified firm identity or client relationship."}
               compact
             />
           ) : null}
@@ -2805,9 +2809,11 @@ export default function Vendors() {
                     return (
                       <VendorRow
                         vendor={vendor}
+                        cycle={vendor.opportunity_cycle || filters.cycle}
+                        taskState={taskStates[getActionKey({title:`Review ${vendor.name || vendor.vendor_name || "Unnamed Vendor"}`,state:vendor.state || vendor.primary_state || "Unknown",cycle:vendor.opportunity_cycle || filters.cycle})]}
                         highlighted={highlighted}
                         onCreateCommandTask={createVendorTask}
-                        onInspectVendor={setSelectedVendor}
+                        onInspectVendor={inspectSpendGroupVendor}
                       />
                     );
                   }}
@@ -2924,7 +2930,7 @@ export default function Vendors() {
       </div>
 
       <BackToTopButton />
-    <CreateOpportunityLink kind="vendor" entityKey={activeVendor?.opportunity_record_id} />
+    <VendorOpportunityAction vendor={activeVendor} cycle={activeVendor?.opportunity_cycle || filters.cycle} />
     <SharedConsultantEvidencePanel kind="vendor" entityName={String(activeVendor?.vendor_name || activeVendor?.name || "")} cycle={String(filters.cycle || "")} contextKey={String(activeVendor?.id || activeVendor?.vendor_id || "")} />
     </PageShell>
   );

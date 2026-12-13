@@ -2,14 +2,14 @@ import {campaignId,campaignLink} from "../lib/campaignOverview.js";
 import {taskMatchesWorkflow} from "../lib/workflowScope.js";
 import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom"; 
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../services/api";
 
 import PageShell from "../components/ui/PageShell";
-import SectionCard from "../components/ui/SectionCard"; 
+import SectionCard from "../components/ui/SectionCard";
 import StatCard from "../components/ui/StatCard";
 import Badge from "../components/ui/Badge";
-import EmptyState from "../components/ui/EmptyState"; 
+import EmptyState from "../components/ui/EmptyState";
 import ResponsiveRow from "../components/ui/ResponsiveRow";
 import PoliticalGraphContextPanel from "../components/graph/PoliticalGraphContextPanel";
 
@@ -1340,11 +1340,21 @@ export default function CommandCenter() {
   const [executiveAlertCounts, setExecutiveAlertCounts] = useState(fallbackExecutiveAlerts.counts);
   const [executiveAlertsLoading, setExecutiveAlertsLoading] = useState(true);
 
-  const campaignOverviewMode = searchParams.get("source") === "campaign-overview";
+  const vendorTaskMode = searchParams.get("source") === "vendor-network-task";
+  const vendorBoardMode = vendorTaskMode || searchParams.get("source") === "vendor-network";
+  const campaignOverviewMode = searchParams.get("source") === "campaign-overview" || vendorTaskMode;
   const overviewWorkspaceId = campaignOverviewMode ? campaignId(searchParams.get("workspace_id")) : "";
   const overviewTaskId = campaignOverviewMode ? campaignId(searchParams.get("task_id")) : "";
-  const overviewInvalid = campaignOverviewMode && (!overviewWorkspaceId || (searchParams.has("task_id")&&!overviewTaskId));
-  const overviewScopeKey = campaignOverviewMode ? `${overviewWorkspaceId}:${overviewTaskId}` : "";
+  const overviewInvalid = campaignOverviewMode && (vendorTaskMode ? !overviewTaskId || (searchParams.has("workspace_id")&&!overviewWorkspaceId) : !overviewWorkspaceId || (searchParams.has("task_id")&&!overviewTaskId));
+  const overviewScopeKey = campaignOverviewMode ? `${vendorTaskMode?"vendor":"campaign"}:${overviewWorkspaceId}:${overviewTaskId}` : "";
+  useEffect(()=>{
+    if(!vendorBoardMode)return;
+    const frame=window.requestAnimationFrame(()=>{
+      window.dispatchEvent(new CustomEvent("voterspheres:reveal-section",{detail:{id:"command-execution-section"}}));
+      const section=document.getElementById("command-execution-section");
+      if(section){section.setAttribute("tabindex","-1");section.focus({preventScroll:true});section.scrollIntoView({block:"start",behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});}
+    });return()=>window.cancelAnimationFrame(frame);
+  },[vendorBoardMode,overviewTaskId]);
   const overviewRequest = useRef(0);
   const currentOverviewScope = useRef(overviewScopeKey);currentOverviewScope.current=overviewScopeKey;
   const [loadedOverviewScope,setLoadedOverviewScope] = useState("");
@@ -1354,7 +1364,7 @@ export default function CommandCenter() {
   const [changingTaskId, setChangingTaskId] = useState(null);
   const [taskSyncMessage, setTaskSyncMessage] = useState("");
   const [storedTask, setSelectedTask] = useState(null);
-  const selectedTask = campaignOverviewMode && (String(storedTask?.workspace_id??"")!==overviewWorkspaceId || (overviewTaskId&&String(getTaskId(storedTask||{}))!==overviewTaskId)) ? null : storedTask;
+  const selectedTask = campaignOverviewMode && (overviewInvalid || loadedOverviewScope!==overviewScopeKey || !tasks.some(task=>String(getTaskId(task))===String(getTaskId(storedTask||{}))) || overviewWorkspaceId&&String(storedTask?.workspace_id??"")!==overviewWorkspaceId || (overviewTaskId&&String(getTaskId(storedTask||{}))!==overviewTaskId)) ? null : storedTask;
 
   const demoMode = typeof window !== "undefined" && localStorage.getItem("vs_demo_mode") === "1";
 
@@ -1511,10 +1521,10 @@ export default function CommandCenter() {
     const request=++overviewRequest.current,key=overviewScopeKey;
     setTasksLoading(true);setTaskSyncMessage("");setTasks([]);
     try {
-      if(overviewInvalid)throw Error("Invalid campaign task link. Return to Campaign Overview.");
-      const response=await api.get("/tasks",{params:{workspace_id:overviewWorkspaceId,limit:250,...(overviewTaskId?{task_id:overviewTaskId}:{})},skipWorkspaceInjection:true});
+      if(overviewInvalid)throw Error(vendorTaskMode?"Invalid vendor task link. Return to Vendor Network.":"Invalid campaign task link. Return to Campaign Overview.");
+      const response=await api.get("/tasks",{params:{...(overviewWorkspaceId?{workspace_id:overviewWorkspaceId}:{}),limit:250,...(overviewTaskId?{task_id:overviewTaskId}:{})},skipWorkspaceInjection:true});
       if(request!==overviewRequest.current||currentOverviewScope.current!==key)return;
-      setTasks(normalizeList(response.data).filter(task=>String(task.workspace_id??"")===overviewWorkspaceId&&(!overviewTaskId||String(getTaskId(task))===overviewTaskId)));
+      setTasks(normalizeList(response.data).filter(task=>(!overviewWorkspaceId||String(task.workspace_id??"")===overviewWorkspaceId)&&(!overviewTaskId||String(getTaskId(task))===overviewTaskId)));
       setLoadedOverviewScope(key);
     } catch(error) {
       if(request===overviewRequest.current&&currentOverviewScope.current===key){setTasks([]);setLoadedOverviewScope(key);setTaskSyncMessage(error?.response?.data?.error||error.message||"Unable to load campaign tasks.");}
@@ -1615,7 +1625,7 @@ export default function CommandCenter() {
   const feed = effectiveData.feed || [];
 
   const bridgeScopedTasks = useMemo(() => {
-    if(campaignOverviewMode)return loadedOverviewScope===overviewScopeKey&&!overviewInvalid?tasks.filter(task=>String(task.workspace_id??"")===overviewWorkspaceId&&(!overviewTaskId||String(getTaskId(task))===overviewTaskId)):[];
+    if(campaignOverviewMode)return loadedOverviewScope===overviewScopeKey&&!overviewInvalid?tasks.filter(task=>(!overviewWorkspaceId||String(task.workspace_id??"")===overviewWorkspaceId)&&(!overviewTaskId||String(getTaskId(task))===overviewTaskId)):[];
     const state = isExecutiveMapBridge ? mapBridgeState : workflowScope.state;
     return tasks.filter(task => taskMatchesWorkflow(task, {...workflowScope, state}, activeWorkspaceId));
   }, [tasks, isExecutiveMapBridge, mapBridgeState, workflowScope.state, workflowScope.task_scope, activeWorkspaceId,campaignOverviewMode,loadedOverviewScope,overviewScopeKey,overviewInvalid,overviewWorkspaceId,overviewTaskId]);
@@ -1815,7 +1825,7 @@ export default function CommandCenter() {
         }
 
         @media (max-width: 900px) {
-  
+
         .map-bridge-banner {
             grid-template-columns: 1fr;
           }
@@ -2534,11 +2544,11 @@ export default function CommandCenter() {
       <CollapsibleSection
         id="command-execution-section"
         title="Executive Execution Board"
-        subtitle={campaignOverviewMode ? `Execution board scoped to campaign workspace #${overviewWorkspaceId || "invalid"}${overviewTaskId ? `, task #${overviewTaskId}` : ", up to 250 tasks"}. Other Command Center sections retain their existing scope.` : isExecutiveMapBridge ? `Tasks filtered from Executive Operations Map for ${mapBridgeState}.` : "Tasks connected to campaign intelligence, county heat, vendors, MailOps, and operations."}
+        subtitle={vendorTaskMode ? `Saved vendor task #${overviewTaskId || "invalid"}. Other Command Center sections retain their existing scope.` : campaignOverviewMode ? `Execution board scoped to campaign workspace #${overviewWorkspaceId || "invalid"}${overviewTaskId ? `, task #${overviewTaskId}` : ", up to 250 tasks"}. Other Command Center sections retain their existing scope.` : isExecutiveMapBridge ? `Tasks filtered from Executive Operations Map for ${mapBridgeState}.` : "Tasks connected to campaign intelligence, county heat, vendors, MailOps, and operations."}
         defaultOpen
         right={<Badge tone={filteredTasks.length ? "info" : "default"}>{isExecutiveMapBridge ? `${filteredTasks.length} ${mapBridgeState} shown` : `${filteredTasks.length} shown`}</Badge>}
       >
-      {campaignOverviewMode&&<p><Link to={campaignLink('/campaign-workspace/overview',overviewWorkspaceId)}>Back to Campaign Overview</Link>{overviewTaskId&&<> · <Link to={campaignLink('/command-center',overviewWorkspaceId,{source:'campaign-overview'})+'#command-execution-section'}>Show campaign tasks</Link></>}</p>}
+      {vendorTaskMode?<p><Link to="/vendors">Back to Vendor Network</Link></p>:campaignOverviewMode&&<p><Link to={campaignLink('/campaign-workspace/overview',overviewWorkspaceId)}>Back to Campaign Overview</Link>{overviewTaskId&&<> · <Link to={campaignLink('/command-center',overviewWorkspaceId,{source:'campaign-overview'})+'#command-execution-section'}>Show campaign tasks</Link></>}</p>}
       <div data-tour="command-execution-board">
         <div className="vs-stack">
           {tasksLoading ? (
