@@ -4,6 +4,7 @@ export function payeeKey(cycle,name){
   return JSON.stringify([year,name]);
 }
 export function vendorOpportunityReference(vendor={},cycle){
+  if(!vendor || typeof vendor!=='object' || Array.isArray(vendor))return null;
   if(vendor.source==='modeled_baseline')return null;
   const key=String(vendor.opportunity_record_id??'');
   if(/^[1-9]\d*$/.test(key)&&Number(key)<=2147483647)return {kind:'vendor',key};

@@ -37,3 +37,16 @@ test('selected task stays hidden for invalid, unloaded, failed or mismatched exp
   const evaluate=patch=>{const deps={...values,...patch};return new Function('deps',`const {${Object.keys(deps).join(',')}}=deps;return ${expression};`)(deps);};
   assert.equal(evaluate({}).id,7);for(const patch of [{overviewInvalid:true},{loadedOverviewScope:'old'},{tasks:[]},{storedTask:{id:8}}])assert.equal(evaluate(patch),null);
 });
+
+test("null vendor loading state remains safe",()=>{
+  for(const value of [null,undefined,{},[],0,"vendor"])
+    assert.equal(vendorOpportunityReference(value,2026),null);
+  assert.deepEqual(
+    vendorOpportunityReference({opportunity_record_id:9},2026),
+    {kind:"vendor",key:"9"}
+  );
+  assert.deepEqual(
+    vendorOpportunityReference({source:"fec_schedule_b",vendor_name:"Payee"},2026),
+    {kind:"vendor_payee",key:'[2026,"Payee"]'}
+  );
+});
