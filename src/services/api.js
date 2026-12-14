@@ -527,7 +527,7 @@ export const candidatesApi = {
 
   syncFecCommitteeContacts: (payload = { limit: 500 }) =>
     tryPost(["/candidates/sync-fec-committee-contacts"], payload),
-  
+
   enrichProfile: (id) =>
     tryPost(
       [`/candidates/${id}/refresh-profile`, `/candidates/${id}/enrich-profile`],
@@ -682,19 +682,11 @@ export const donorsApi = {
 };
 
 export const mailOpsApi = {
-  dashboard: () =>
-    tryGet([
-      "/mailops/dashboard",
-      "/platform/mailops/dashboard",
-      "/mail-ops/dashboard",
-    ]),
-  events: (params = {}) =>
-    tryGet(["/mailops/events"], { params: withWorkspaceParams(params) }),
-  createEvent: (payload) =>
-    tryPost(["/mailops/events"], withWorkspacePayload(payload)),
-  updateEvent: (eventId, payload) =>
-    tryPatch([`/mailops/events/${eventId}`], withWorkspacePayload(payload)),
-  options: () => tryGet(["/mailops/options"]),
+  dashboard: async()=> (await http.get('/mailops/dashboard',{skipWorkspaceInjection:true})).data,
+  events: async(params={})=> (await http.get('/mailops/events',{params,skipWorkspaceInjection:true})).data,
+  createEvent: async(payload)=> (await http.post('/mailops/events',payload,{skipWorkspaceInjection:true})).data,
+  updateEvent: async(id,payload)=> (await http.patch(`/mailops/events/${id}`,payload,{skipWorkspaceInjection:true})).data,
+  options: async()=> (await http.get('/mailops/options',{skipWorkspaceInjection:true})).data,
 };
 
 export const alertsApi = {
@@ -946,7 +938,7 @@ export const api = {
   intelligenceBattlegrounds: intelligenceApi.battlegrounds,
   liveFundraising: intelligenceApi.liveFundraising,
   fundraisingLeaderboard: intelligenceApi.fundraisingLeaderboard,
-  
+
   crossSignalIntelligence: intelligenceApi.crossSignal,
   dispatchCrossSignalAlerts: intelligenceApi.dispatchCrossSignalAlerts,
 
@@ -987,7 +979,7 @@ export const api = {
   deleteEndorsement: endorsementsApi.delete,
   syncModeledEndorsements: endorsementsApi.syncModeled,
   endorsementTaskPayload: endorsementsApi.taskPayload,
-  
+
   donorNetwork: donorsApi.network,
 
   mailOpsDashboard: mailOpsApi.dashboard,
@@ -1024,18 +1016,18 @@ export const api = {
   workspaceOnboardingChecklist: workspaceOnboardingApi.getChecklist,
   workspaceOnboardingActivity: workspaceOnboardingApi.getActivity,
   updateWorkspaceOnboardingChecklistItem: workspaceOnboardingApi.updateChecklistItem,
-  resetWorkspaceOnboardingChecklist: workspaceOnboardingApi.resetChecklist,  
+  resetWorkspaceOnboardingChecklist: workspaceOnboardingApi.resetChecklist,
   campaignOpportunityHeatmap: consultantOpportunityApi.heatmap,
 
   realtimeStatus: realtimeApi.status,
-  
+
   relationshipGraph: relationshipGraphApi.graph,
-  
+
   darkMoneyExposure: darkMoneyExposureApi.dashboard,
   darkMoneyExposureProfile: darkMoneyExposureApi.profile,
-  
+
   executiveAlerts: executiveAlertsApi.list,
-  
+
   operationsMap: operationsMapApi.dashboard,
 
   stateOperationsIndex: () =>
@@ -1070,13 +1062,13 @@ export const api = {
 
   workspaceIntelligence: (id) =>
     tryGet([`/workspaces/${id}/intelligence`]),
-  
+
   aiTacticalDashboard: () =>
     tryGet(["/ai-tactical/dashboard"]),
 
   aiTacticalWorkspace: (id) =>
     tryGet([`/ai-tactical/workspace/${id}`]),
-  
+
   createAiTacticalTask: (payload) =>
     tryPost(["/ai-tactical/actions/task"], payload),
 
@@ -1091,10 +1083,10 @@ export const api = {
 
   updateWorkspace: (id, payload) =>
     workspacesApi.update(id, payload),
-  
+
   crossWorkspaceExecutiveOverview: () =>
-    tryGet(["/workspace-intelligence/executive-overview"]),  
-  
+    tryGet(["/workspace-intelligence/executive-overview"]),
+
   workspaceOperatingRoom: (id) =>
     tryGet([`/workspace-operating-room/${id}`]),
 
@@ -1112,7 +1104,7 @@ export const api = {
 
   createPoliticalSignal: (payload) =>
     tryPost(["/political-signals"], payload),
-  
+
   signalWorkspaceMatchingDashboard: () =>
     tryGet(["/signal-workspace-matching/dashboard"]),
 
@@ -1161,13 +1153,13 @@ export const api = {
 
   createCampaignCrmActivity: (payload = {}) =>
     tryPost(["/campaign-crm/activities"], payload),
-  
+
   executiveMissionControl: () =>
     tryGet(["/executive-mission-control/dashboard"]),
 
   completeCampaignCrmActivity: (id) =>
     tryPut([`/campaign-crm/activities/${id}/complete`], {}),
- 
+
   aiStrategicAdvisor: () =>
     tryGet(["/ai-strategic-advisor/dashboard"]),
 
@@ -1285,7 +1277,7 @@ export const api = {
 
   liveIntelligenceLayer: () =>
     tryGet(["/live-intelligence-layer"]),
-  
+
   opportunityEngine: (params = {}) =>
     tryGet([
       `/opportunity-engine?${new URLSearchParams(
@@ -1300,7 +1292,7 @@ export const api = {
     api.post("/opportunity-engine/task", payload).then((res) => res.data),
 
   productionHardening: () =>
-    tryGet(["/production-hardening"]), 
+    tryGet(["/production-hardening"]),
 
   executiveKpis: () =>
   tryGet(["/executive-kpis","/executive-kpi"]),

@@ -56,7 +56,7 @@ export default function MailOpsCampaignTracking(){
     setBusy(true);setError("");
     try{await fn();}catch(err){failure(err);}finally{if(alive.current)setBusy(false);}
   }
-  if(!access?.enabled)return null;
+  if(!access?.enabled)return <SectionCard title="Campaign mail tracking"><p role={error?'alert':'status'}>{error||(!access?'Checking campaign tracking access…':'Campaign tracking is not enabled for this firm. Contact your firm administrator to review availability.')}</p></SectionCard>;
   return <SectionCard title="Campaign mail tracking" subtitle="Import a barcode manifest and receive ongoing USPS feed events through your campaign relay."
 right={<button type="button" className="vs-button vs-button-secondary" aria-expanded={trackingOpen} aria-controls="mailops-campaign-body" onClick={() => setTrackingOpen(open => !open)}>{trackingOpen ? "Collapse" : "Open"}</button>}>
 <div id="mailops-campaign-body" hidden={!trackingOpen}>

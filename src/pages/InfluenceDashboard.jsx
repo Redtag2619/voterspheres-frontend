@@ -1,3 +1,4 @@
+import {useAuth} from '../context/AuthContext.jsx';
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../services/api";
@@ -379,35 +380,14 @@ function SelectedInfluencePanel({ entity }) {
         )}
       </div>
 
-      <div className="influence-link-row">
-        <Link
-          className="vs-button"
-          to={`/political-graph?entityType=${encodeURIComponent(entity.entity_type || "")}&entityName=${encodeURIComponent(entity.entity_name || "")}&state=${encodeURIComponent(entity.state || "")}`}
-        >
-          Open Political Graph
-        </Link>
+      <p>This operational record belongs to your firm. Public political research is available separately.</p>
 
-        {entity.state ? (
-          <Link className="vs-button vs-button-secondary" to={`/executive-map?state=${entity.state}&layer=graph`}>
-            Open Executive Map
-          </Link>
-        ) : null}
-      </div>
-
-      <PoliticalGraphContextPanel
-        entityType={entity.entity_type || "organization"}
-        entityId={entity.entity_key}
-        entityName={entity.entity_name}
-        state={entity.state}
-        title="Influence Relationship Graph"
-        subtitle="Political relationships connected to the selected influence entity."
-        compact
-      />
+      <p>Connections shown here are limited to this firm. Global political graph expansions are not used for private operational records.</p>
     </div>
   );
 }
 
-export default function InfluenceDashboard() {
+function FirmInfluenceDashboard() {
   const [filters, setFilters] = useState({
     state: "",
     type: "",
@@ -483,32 +463,7 @@ export default function InfluenceDashboard() {
     }
   }
 
-  async function handleSync() {
-    try {
-      setSyncing(true);
-      setError("");
-      setMessage("Syncing Influence Engine...");
-
-      const result = await syncInfluenceEngine();
-
-      setMessage(
-        result?.summary
-          ? `Influence sync complete: ${result.summary.total_entities || 0} entities and ${result.summary.total_edges || 0} edges.`
-          : "Influence sync complete."
-      );
-
-      await loadDashboard({ quiet: true });
-    } catch (err) {
-      setMessage("");
-      setError(
-        err?.response?.data?.error ||
-          err?.message ||
-          "Failed to sync Influence Engine."
-      );
-    } finally {
-      setSyncing(false);
-    }
-  }
+  async function handleSync(){setSyncing(true);setMessage('Refreshing your firm’s influence evidence…');try{await loadDashboard({quiet:true});setMessage('Firm influence evidence refreshed.');}finally{setSyncing(false);}}
 
   useEffect(() => {
     loadDashboard();
@@ -558,9 +513,9 @@ export default function InfluenceDashboard() {
 
   return (
     <PageShell
-      eyebrow="National Influence Dashboard"
-      title="National Influence Dashboard"
-      description="Rank the most influential candidates, donors, vendors, endorsements, committees, organizations, states, and task signals across the VoterSpheres political graph."
+      eyebrow="Firm Influence Dashboard"
+      title="Firm Influence Dashboard"
+      description="Operational influence calculated from records belonging to your firm. Shared public FEC candidate research is available separately in Power Rankings."
       tickerItems={[
         { label: "Entities", value: `${formatNumber(totalEntities)}`, dotClass: "vs-live-dot-success" },
         { label: "Edges", value: `${formatNumber(summary.total_edges || 0)}`, dotClass: "vs-live-dot-warning" },
@@ -711,12 +666,12 @@ export default function InfluenceDashboard() {
         <StatCard label="Influence Entities" value={formatNumber(totalEntities)} subtext="Scored people, orgs, states and tasks" tone="up" />
         <StatCard label="Influence Edges" value={formatNumber(summary.total_edges || 0)} subtext="Relationship connections" tone="up" />
         <StatCard label="Top Influence" value={formatScore(summary.top_influence)} subtext="Highest current score" tone={number(summary.top_influence) >= 90 ? "down" : "up"} />
-        <StatCard label="Average Influence" value={formatDecimal(summary.avg_influence || 0, 1)} subtext="National average score" tone="up" />
+        <StatCard label="Average Influence" value={formatDecimal(summary.avg_influence || 0, 1)} subtext="Your firm’s average score" tone="up" />
       </div>
 
       <SectionCard
         title="Influence Controls"
-        subtitle="Filter rankings by state, entity type, search term, or run a fresh Influence Engine sync."
+        subtitle="Filter rankings by state, entity type, search term, or review your firm’s operational influence evidence."
         right={
           <div className="influence-actions">
             <Badge tone="active">Influence Engine</Badge>
@@ -726,7 +681,7 @@ export default function InfluenceDashboard() {
               disabled={syncing}
               onClick={handleSync}
             >
-              {syncing ? "Syncing..." : "Sync Influence"}
+              {syncing ? "Syncing..." : "Refresh Firm Influence"}
             </button>
             <button
               type="button"
@@ -794,15 +749,15 @@ export default function InfluenceDashboard() {
       <div className="influence-layout">
         <div className="vs-stack">
           <SectionCard
-            title="National Influence Rankings"
-            subtitle="Entities ranked by influence, centrality, reach, momentum, and direct graph connections."
+            title="Firm Influence Rankings"
+            subtitle="Your firm’s records ranked with the existing influence heuristic. These are operational model scores, not verified political influence."
             right={<Badge tone="danger">{visibleRankings.length} ranked</Badge>}
           >
             <div className="vs-stack">
               {loading ? (
                 <EmptyState text="Loading influence rankings..." />
               ) : !visibleRankings.length ? (
-                <EmptyState text="No influence rankings match the active filters. Run Influence Sync if this is the first setup." />
+                <EmptyState text="No influence rankings match the active filters. New firms have no operational influence records until their own work is added." />
               ) : (
                 visibleRankings.map((entity) => (
                   <InfluenceEntityRow
@@ -818,12 +773,12 @@ export default function InfluenceDashboard() {
 
           <SectionCard
             title="Influence Alerts"
-            subtitle="Executive alerts generated from high-influence entities and relationship concentration."
+            subtitle="Global alerts are withheld because their saved evidence does not identify a firm."
             right={<Badge tone="demo">{alerts.length} alerts</Badge>}
           >
             <div className="vs-stack">
               {!alerts.length ? (
-                <EmptyState text="No influence alerts available yet." />
+                <EmptyState text="Firm-specific alerts are not available yet. This does not mean no risk exists." />
               ) : (
                 alerts.slice(0, 16).map((alert) => (
                   <AlertRow
@@ -840,7 +795,7 @@ export default function InfluenceDashboard() {
         <div className="vs-stack">
           <SectionCard
             title="Selected Influence Entity"
-            subtitle="Inspect the selected entity and open its relationship graph."
+            subtitle="Inspect the selected record and its source within this firm."
             right={
               selectedEntity ? (
                 <Badge tone={typeTone(selectedEntity.entity_type)}>
@@ -895,3 +850,5 @@ export default function InfluenceDashboard() {
   );
 }
 
+
+export default function InfluenceDashboard(){const {user}=useAuth();return <FirmInfluenceDashboard key={`${user?.id}:${user?.firm_id}`} />;}

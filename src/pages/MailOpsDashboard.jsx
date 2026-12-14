@@ -707,41 +707,8 @@ function EventRow({ row, draft, onDraftChange, onSave, saving }) {
 
 
 
-const fallbackData = {
-
-  metrics: [
-
-    { label: "Mail Jobs", value: "0", delta: "No live jobs", tone: "up" },
-
-    { label: "Delivery Risk", value: "0", delta: "No elevated risk", tone: "up" },
-
-    { label: "SCF Pending", value: "0", delta: "Awaiting SCF arrival", tone: "neutral" },
-
-    { label: "USPS Confirmations", value: "0", delta: "Confirmation posture clean", tone: "up" },
-
-  ],
-
-  drops: [],
-
-  alerts: [],
-
-  intelligence: {},
-
-  _demo: true,
-
-};
-
-
-
-const fallbackEvents = {
-
-  results: [],
-
-  _demo: true,
-
-};
-
-
+const fallbackData = {metrics:[],drops:[],alerts:[],intelligence:{},_demo:false};
+const fallbackEvents = {results:[],_demo:false};
 
 const emptyComposer = {
 
@@ -878,13 +845,14 @@ const emptyComposer = {
 
 
 export default function MailOpsPage() {
-  const { loading, isAuthenticated, isPlatformAdmin, entitlements, user } = useAuth();
+  const { loading, isAuthenticated, isPlatformAdmin, entitlements = [], user } = useAuth();
   if (loading) return <PageShell title="MailOps"><p role="status">Loading MailOps…</p></PageShell>;
   if (!isAuthenticated) return null;
   const accountKey = `${user?.id}:${user?.firm_id}`;
   if (isPlatformAdmin || entitlements.includes("mailops")) return <MailOpsDashboard key={accountKey} />;
   return (
     <PageShell title="MailOps" description="USPS Intelligent Mail barcode lookup.">
+      <p>MailOps job management requires your firm’s full MailOps entitlement. If your plan includes USPS tracking, its tools appear below. A new firm has no mailing jobs until its own jobs are created.</p>
       {entitlements.includes("mailops_iv")
         ? <><MailOpsIvLookup key={accountKey} /><MailOpsCampaignTracking key={"campaign:"+accountKey} /></>
         : <p>USPS tracking is available to VoterSpheres subscribers.</p>}
@@ -893,6 +861,7 @@ export default function MailOpsPage() {
 }
 
 function MailOpsDashboard() {
+  const {user} = useAuth();
 
   const { demoMode } = useDemoMode();
 
@@ -975,6 +944,8 @@ function MailOpsDashboard() {
     const payload = event?.payload || {};
 
     const liveEvent = payload.event || null;
+    const ownedId = liveEvent?.firm_id ?? payload.firm_id ?? event?.firm_id;
+    if (Number(ownedId) !== Number(user?.firm_id)) return;
 
     const liveAlert = payload.alert || null;
 
@@ -1158,7 +1129,7 @@ function MailOpsDashboard() {
 
         setData(fallbackData);
 
-        setIsDemoData(true);
+        setIsDemoData(false);
 
       } finally {
 
@@ -1206,7 +1177,7 @@ function MailOpsDashboard() {
 
         setEventsData(fallbackEvents);
 
-        setIsDemoEvents(true);
+        setIsDemoEvents(false);
 
       } finally {
 

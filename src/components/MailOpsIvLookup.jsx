@@ -108,7 +108,7 @@ export default function MailOpsIvLookup() {
     }
   }
 
-  if (availability?.hidden) return null;
+  if (availability?.hidden) return <SectionCard title="USPS tracking"><p>USPS tracking is not enabled for this firm. Contact your firm administrator to review availability.</p></SectionCard>;
 
   return (
     <SectionCard
