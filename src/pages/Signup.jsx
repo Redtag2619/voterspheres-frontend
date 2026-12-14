@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import Badge from "../components/ui/Badge";
-import PublicPageShell from "../components/layout/PublicPageShell.jsx"; 
+import PublicPageShell from "../components/layout/PublicPageShell.jsx";
 
 const ROLE_OPTIONS = [
   { value: "admin", label: "Admin", detail: "Firm owner or account administrator" },
@@ -28,13 +28,14 @@ function roleLabel(value = "") {
 
 export default function Signup() {
   const navigate = useNavigate();
+  const [signupParams] = useSearchParams();
   const { signup } = useAuth();
 
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
-    firm_name: "",
-    email: "",
+    firm_name: (signupParams.get("firm_name") || "").slice(0,200),
+    email: (signupParams.get("email") || "").slice(0,254),
     password: "",
     role: "admin",
     invite_code: "",

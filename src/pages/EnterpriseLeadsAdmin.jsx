@@ -1,3 +1,4 @@
+import LeadDeliveryActions from "../components/leads/LeadDeliveryActions.jsx";
 import { useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router-dom";
@@ -22,7 +23,7 @@ import ShowMoreList from "../components/ui/ShowMoreList";
 
 import { api } from "../services/api";
 
- 
+
 
 const PIPELINE_STAGES = [
 
@@ -46,7 +47,7 @@ const PIPELINE_STAGES = [
 
 ];
 
- 
+
 
 const SUMMARY_FILTERS = [
 
@@ -62,17 +63,17 @@ const SUMMARY_FILTERS = [
 
 ];
 
- 
+
 
 function formatDateTime(value) {
 
   if (!value) return "N/A";
 
- 
+
 
   const date = new Date(value);
 
- 
+
 
   if (Number.isNaN(date.getTime())) {
 
@@ -80,7 +81,7 @@ function formatDateTime(value) {
 
   }
 
- 
+
 
   return new Intl.DateTimeFormat("en-US", {
 
@@ -98,7 +99,7 @@ function formatDateTime(value) {
 
 }
 
- 
+
 
 function fmt(value) {
 
@@ -106,7 +107,7 @@ function fmt(value) {
 
 }
 
- 
+
 
 function money(value) {
 
@@ -114,7 +115,7 @@ function money(value) {
 
 }
 
- 
+
 
 function label(value = "") {
 
@@ -122,13 +123,13 @@ function label(value = "") {
 
 }
 
- 
+
 
 function statusTone(status) {
 
   const value = String(status || "").toLowerCase();
 
- 
+
 
   if (value === "won") return "active";
 
@@ -138,13 +139,13 @@ function statusTone(status) {
 
   if (value === "archived" || value === "lost") return "default";
 
- 
+
 
   return "info";
 
 }
 
- 
+
 
 function lifecycleTone(active) {
 
@@ -152,13 +153,13 @@ function lifecycleTone(active) {
 
 }
 
- 
+
 
 function priorityTone(priority) {
 
   const value = String(priority || "").toLowerCase();
 
- 
+
 
   if (value === "urgent") return "danger";
 
@@ -166,13 +167,13 @@ function priorityTone(priority) {
 
   if (value === "medium") return "accent";
 
- 
+
 
   return "default";
 
 }
 
- 
+
 
 function normalizeLead(responseLead = {}) {
 
@@ -190,7 +191,7 @@ function normalizeLead(responseLead = {}) {
 
 }
 
- 
+
 
 function getLeadName(lead = {}) {
 
@@ -198,7 +199,7 @@ function getLeadName(lead = {}) {
 
 }
 
- 
+
 
 function getLeadFirm(lead = {}) {
 
@@ -206,7 +207,7 @@ function getLeadFirm(lead = {}) {
 
 }
 
- 
+
 
 function getLeadEmail(lead = {}) {
 
@@ -216,69 +217,14 @@ function getLeadEmail(lead = {}) {
 
     .trim();
 
- 
+
 
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "";
 
 }
 
- 
 
-function buildLeadMailto(lead = {}) {
 
-  const email = getLeadEmail(lead);
-
-  if (!email) return "";
-
- 
-
-  const fullName = getLeadName(lead);
-
-  const firstName = String(fullName).trim().split(/\s+/)[0] || "there";
-
-  const firm = getLeadFirm(lead);
-
-  const subject = `Schedule your VoterSpheres enterprise demonstration — ${firm}`;
-
-  const body = [
-
-    `Hello ${firstName},`,
-
-    "",
-
-    "Thank you for your interest in VoterSpheres and for requesting an enterprise demonstration.",
-
-    "",
-
-    "We would welcome the opportunity to learn more about your organization and show how VoterSpheres can support your political intelligence, campaign operations, and strategic decision-making needs.",
-
-    "",
-
-    "What day and time would be most convenient for your demonstration? Please include your time zone and, if possible, two or three scheduling options so we can confirm the best available time.",
-
-    "",
-
-    "If there are specific capabilities or workflows you would like us to prioritize during the demonstration, please include them in your reply.",
-
-    "",
-
-    "Once we receive your preferred availability, we will confirm the meeting and send the demonstration details.",
-
-    "",
-
-    "Best regards,",
-
-    "VoterSpheres Enterprise Team",
-
-  ].join("\n");
-
- 
-
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-}
-
- 
 
 function getWorkspaceId(lead = {}) {
 
@@ -286,13 +232,13 @@ function getWorkspaceId(lead = {}) {
 
 }
 
- 
+
 
 function estimateLeadRevenue(lead = {}) {
 
   const range = String(lead.budget_range || "");
 
- 
+
 
   if (range.includes("$50k")) return 50000;
 
@@ -302,13 +248,13 @@ function estimateLeadRevenue(lead = {}) {
 
   if (range.includes("$1k")) return 1000;
 
- 
+
 
   return 0;
 
 }
 
- 
+
 
 async function fetchLeads(params = {}) {
 
@@ -318,7 +264,7 @@ async function fetchLeads(params = {}) {
 
   }
 
- 
+
 
   if (api.get) {
 
@@ -328,19 +274,19 @@ async function fetchLeads(params = {}) {
 
     });
 
- 
+
 
     return response?.data || response;
 
   }
 
- 
+
 
   return { results: [] };
 
 }
 
- 
+
 
 async function patchLead(id, payload) {
 
@@ -350,89 +296,25 @@ async function patchLead(id, payload) {
 
   }
 
- 
+
 
   if (api.patch) {
 
     const response = await api.patch(`/enterprise-leads/admin/${id}`, payload);
 
- 
+
 
     return response?.data || response;
 
   }
 
- 
+
 
   return {};
 
 }
 
- 
 
-async function approveLead(id) {
-
-  if (api.post) {
-
-    const response = await api.post(`/enterprise-leads/admin/${id}/approve`);
-
- 
-
-    return response?.data || response;
-
-  }
-
- 
-
-  return {};
-
-}
-
- 
-
-async function inviteLead(id) {
-
-  if (api.post) {
-
-    const response = await api.post(`/enterprise-leads/admin/${id}/invite`);
-
- 
-
-    return response?.data || response;
-
-  }
-
- 
-
-  return {};
-
-}
-
- 
-
-async function approveAndInviteLead(id) {
-
-  if (api.post) {
-
-    const response = await api.post(
-
-      `/enterprise-leads/admin/${id}/approve-and-invite`
-
-    );
-
- 
-
-    return response?.data || response;
-
-  }
-
- 
-
-  return {};
-
-}
-
- 
 
 async function provisionLeadWorkspace(id) {
 
@@ -442,7 +324,7 @@ async function provisionLeadWorkspace(id) {
 
   }
 
- 
+
 
   if (api.post) {
 
@@ -454,19 +336,19 @@ async function provisionLeadWorkspace(id) {
 
     );
 
- 
+
 
     return response?.data || response;
 
   }
 
- 
+
 
   return {};
 
 }
 
- 
+
 
 function EnterpriseLeadsExecutiveHeader({
 
@@ -514,7 +396,7 @@ function EnterpriseLeadsExecutiveHeader({
 
   );
 
- 
+
 
   return (
 
@@ -536,7 +418,7 @@ function EnterpriseLeadsExecutiveHeader({
 
         </p>
 
- 
+
 
         <div className="leads-exec-badges">
 
@@ -556,7 +438,7 @@ function EnterpriseLeadsExecutiveHeader({
 
       </div>
 
- 
+
 
       <div className="leads-exec-grid">
 
@@ -594,7 +476,7 @@ function EnterpriseLeadsExecutiveHeader({
 
       </div>
 
- 
+
 
       <div className="leads-exec-actions">
 
@@ -636,7 +518,7 @@ function EnterpriseLeadsExecutiveHeader({
 
       </div>
 
- 
+
 
       <div className="leads-exec-footer">
 
@@ -652,7 +534,7 @@ function EnterpriseLeadsExecutiveHeader({
 
 }
 
- 
+
 
 function PipelineBrief({ summary, leads }) {
 
@@ -672,7 +554,7 @@ function PipelineBrief({ summary, leads }) {
 
     .sort((a, b) => estimateLeadRevenue(b) - estimateLeadRevenue(a))[0];
 
- 
+
 
   return (
 
@@ -706,7 +588,7 @@ function PipelineBrief({ summary, leads }) {
 
       </p>
 
- 
+
 
       <div className="leads-ai-brief-grid">
 
@@ -726,7 +608,7 @@ function PipelineBrief({ summary, leads }) {
 
 }
 
- 
+
 
 function PipelineStageGrid({ leads }) {
 
@@ -742,7 +624,7 @@ function PipelineStageGrid({ leads }) {
 
         ).length;
 
- 
+
 
         return (
 
@@ -766,7 +648,7 @@ function PipelineStageGrid({ leads }) {
 
 }
 
- 
+
 
 function LeadCard({
 
@@ -778,13 +660,9 @@ function LeadCard({
 
   onUpdateLead,
 
-  onApproveLead,
-
-  onInviteLead,
-
-  onApproveAndInviteLead,
-
   onProvisionWorkspace,
+
+  onDeliveryResult,
 
 }) {
 
@@ -798,9 +676,8 @@ function LeadCard({
 
   const leadEmail = getLeadEmail(lead);
 
-  const leadMailto = buildLeadMailto(lead);
 
- 
+
 
   return (
 
@@ -844,7 +721,7 @@ function LeadCard({
 
       />
 
- 
+
 
       <div className="lead-lifecycle">
 
@@ -874,7 +751,7 @@ function LeadCard({
 
       </div>
 
- 
+
 
       <div className="lead-detail-grid">
 
@@ -898,47 +775,17 @@ function LeadCard({
 
           <span>Email</span>
 
-          {leadMailto ? (
-
-            <a className="lead-email-link" href={leadMailto}>
-
-              {leadEmail}
-
-            </a>
-
-          ) : (
-
-            <strong>No valid email supplied</strong>
-
-          )}
+          <strong>{leadEmail || "No valid email supplied"}</strong>
 
         </div>
 
       </div>
 
- 
+
+
+      <LeadDeliveryActions key={`${lead.id}:${lead.email || ""}`} lead={lead} onResult={onDeliveryResult} />
 
       <div className="lead-actions">
-
-        {leadMailto ? (
-
-          <a className="vs-button vs-button-primary" href={leadMailto}>
-
-            Email Lead
-
-          </a>
-
-        ) : (
-
-          <button type="button" className="vs-button" disabled>
-
-            No Email Available
-
-          </button>
-
-        )}
-
- 
 
         <select
 
@@ -964,7 +811,7 @@ function LeadCard({
 
         </select>
 
- 
+
 
         <button
 
@@ -982,61 +829,7 @@ function LeadCard({
 
         </button>
 
- 
 
-        <button
-
-          type="button"
-
-          className="vs-button vs-button-secondary"
-
-          onClick={() => onApproveLead(lead.id)}
-
-          disabled={Boolean(lead.is_beta_approved) || isUpdating}
-
-        >
-
-          {lead.is_beta_approved ? "Approved" : "Approve"}
-
-        </button>
-
- 
-
-        <button
-
-          type="button"
-
-          className="vs-button vs-button-secondary"
-
-          onClick={() => onInviteLead(lead.id)}
-
-          disabled={Boolean(lead.has_converted_user) || isUpdating}
-
-        >
-
-          {lead.has_converted_user ? "Converted" : "Send Invite"}
-
-        </button>
-
- 
-
-        <button
-
-          type="button"
-
-          className="vs-button vs-button-secondary"
-
-          onClick={() => onApproveAndInviteLead(lead.id)}
-
-          disabled={Boolean(lead.has_converted_user) || isUpdating}
-
-        >
-
-          Approve + Invite
-
-        </button>
-
- 
 
         <button
 
@@ -1062,7 +855,7 @@ function LeadCard({
 
         </button>
 
- 
+
 
         {workspaceId ? (
 
@@ -1082,7 +875,7 @@ function LeadCard({
 
 }
 
- 
+
 
 function EnterpriseActionCenter({ loading, onRefresh }) {
 
@@ -1136,7 +929,7 @@ function EnterpriseActionCenter({ loading, onRefresh }) {
 
 }
 
- 
+
 
 export default function EnterpriseLeadsAdmin() {
 
@@ -1154,7 +947,7 @@ export default function EnterpriseLeadsAdmin() {
 
   const [updatingLeadId, setUpdatingLeadId] = useState(null);
 
- 
+
 
   const [filters, setFilters] = useState({
 
@@ -1164,17 +957,17 @@ export default function EnterpriseLeadsAdmin() {
 
   });
 
- 
+
 
   const [summaryFilter, setSummaryFilter] = useState("all");
 
- 
+
 
   const filteredLeads = useMemo(() => {
 
     const base = leads || [];
 
- 
+
 
     switch (summaryFilter) {
 
@@ -1186,31 +979,31 @@ export default function EnterpriseLeadsAdmin() {
 
         );
 
- 
+
 
       case "approved":
 
         return base.filter((lead) => Boolean(lead.is_beta_approved));
 
- 
+
 
       case "invited":
 
         return base.filter((lead) => Boolean(lead.has_pending_invite));
 
- 
+
 
       case "converted":
 
         return base.filter((lead) => Boolean(lead.has_converted_user));
 
- 
+
 
       case "provisioned":
 
         return base.filter((lead) => Boolean(getWorkspaceId(lead)));
 
- 
+
 
       default:
 
@@ -1220,13 +1013,13 @@ export default function EnterpriseLeadsAdmin() {
 
   }, [leads, summaryFilter]);
 
- 
+
 
   const summary = useMemo(() => {
 
     const source = leads || [];
 
- 
+
 
     return {
 
@@ -1252,7 +1045,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }, [leads]);
 
- 
+
 
   async function loadLeads() {
 
@@ -1262,7 +1055,7 @@ export default function EnterpriseLeadsAdmin() {
 
       setError("");
 
- 
+
 
       const response = await fetchLeads({
 
@@ -1272,7 +1065,7 @@ export default function EnterpriseLeadsAdmin() {
 
       });
 
- 
+
 
       const rows =
 
@@ -1286,7 +1079,7 @@ export default function EnterpriseLeadsAdmin() {
 
         [];
 
- 
+
 
       setLeads(rows.map(normalizeLead));
 
@@ -1316,7 +1109,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }
 
- 
+
 
   useEffect(() => {
 
@@ -1326,7 +1119,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }, [filters.status, filters.q]);
 
- 
+
 
   async function handleUpdateLead(id, status) {
 
@@ -1338,7 +1131,7 @@ export default function EnterpriseLeadsAdmin() {
 
       setUpdatingLeadId(id);
 
- 
+
 
       await patchLead(id, {
 
@@ -1350,7 +1143,7 @@ export default function EnterpriseLeadsAdmin() {
 
       });
 
- 
+
 
       setMessage("Lead updated.");
 
@@ -1372,153 +1165,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }
 
- 
 
-  async function handleApproveLead(id) {
-
-    try {
-
-      setError("");
-
-      setMessage("");
-
-      setUpdatingLeadId(id);
-
- 
-
-      await approveLead(id);
-
- 
-
-      setMessage("Lead approved.");
-
-      await loadLeads();
-
-    } catch (err) {
-
-      setError(
-
-        err?.response?.data?.error || err?.message || "Failed to approve lead"
-
-      );
-
-    } finally {
-
-      setUpdatingLeadId(null);
-
-    }
-
-  }
-
- 
-
-  async function handleInviteLead(id) {
-
-    try {
-
-      setError("");
-
-      setMessage("");
-
-      setUpdatingLeadId(id);
-
- 
-
-      const response = await inviteLead(id);
-
- 
-
-      if (response?.email_sent) {
-
-        setMessage("Invite sent successfully.");
-
-      } else if (response?.invite_link) {
-
-        setMessage(`Invite created. Share manually: ${response.invite_link}`);
-
-      } else {
-
-        setMessage("Invite created.");
-
-      }
-
- 
-
-      await loadLeads();
-
-    } catch (err) {
-
-      setError(
-
-        err?.response?.data?.error || err?.message || "Failed to invite lead"
-
-      );
-
-    } finally {
-
-      setUpdatingLeadId(null);
-
-    }
-
-  }
-
- 
-
-  async function handleApproveAndInviteLead(id) {
-
-    try {
-
-      setError("");
-
-      setMessage("");
-
-      setUpdatingLeadId(id);
-
- 
-
-      const response = await approveAndInviteLead(id);
-
- 
-
-      if (response?.email_sent) {
-
-        setMessage("Lead approved and invite sent.");
-
-      } else if (response?.invite_link) {
-
-        setMessage(`Lead approved and invite created: ${response.invite_link}`);
-
-      } else {
-
-        setMessage("Lead approved.");
-
-      }
-
- 
-
-      await loadLeads();
-
-    } catch (err) {
-
-      setError(
-
-        err?.response?.data?.error ||
-
-          err?.message ||
-
-          "Failed to approve and invite lead"
-
-      );
-
-    } finally {
-
-      setUpdatingLeadId(null);
-
-    }
-
-  }
-
- 
 
   async function handleProvisionWorkspace(lead) {
 
@@ -1530,11 +1177,11 @@ export default function EnterpriseLeadsAdmin() {
 
       setProvisioningLeadId(lead.id);
 
- 
+
 
       const response = await provisionLeadWorkspace(lead.id);
 
- 
+
 
       if (response?.alreadyProvisioned) {
 
@@ -1546,7 +1193,7 @@ export default function EnterpriseLeadsAdmin() {
 
       }
 
- 
+
 
       await loadLeads();
 
@@ -1570,7 +1217,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }
 
- 
+
 
   function toggleSummaryFilter(key) {
 
@@ -1578,7 +1225,7 @@ export default function EnterpriseLeadsAdmin() {
 
   }
 
- 
+
 
   const navSections = [
 
@@ -1596,7 +1243,7 @@ export default function EnterpriseLeadsAdmin() {
 
   ];
 
- 
+
 
   return (
 
@@ -1656,11 +1303,11 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-copy { min-width: 0; }
 
- 
+
 
         .leads-exec-copy span,
 
@@ -1688,7 +1335,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-copy strong {
 
@@ -1708,7 +1355,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-copy p {
 
@@ -1722,7 +1369,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-badges,
 
@@ -1748,11 +1395,11 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-badges { margin-top: 14px; }
 
- 
+
 
         .leads-exec-grid,
 
@@ -1770,7 +1417,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-grid div,
 
@@ -1792,7 +1439,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-grid strong,
 
@@ -1816,7 +1463,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-detail strong {
 
@@ -1828,7 +1475,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-email-link {
 
@@ -1848,7 +1495,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-email-link:hover {
 
@@ -1858,7 +1505,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-actions,
 
@@ -1872,7 +1519,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-actions button,
 
@@ -1902,7 +1549,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-actions button:hover,
 
@@ -1920,7 +1567,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-actions button:disabled,
 
@@ -1932,7 +1579,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-exec-stack,
 
@@ -1946,7 +1593,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-filter-grid {
 
@@ -1960,7 +1607,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-summary-grid {
 
@@ -1972,7 +1619,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-summary-button {
 
@@ -1986,7 +1633,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-summary-button.is-active {
 
@@ -1996,7 +1643,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-card {
 
@@ -2010,7 +1657,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-card .vs-responsive-row {
 
@@ -2020,7 +1667,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-lifecycle,
 
@@ -2032,7 +1679,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-actions {
 
@@ -2042,7 +1689,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .lead-actions .vs-select {
 
@@ -2050,7 +1697,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-ai-brief {
 
@@ -2068,7 +1715,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-ai-brief strong {
 
@@ -2084,7 +1731,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-ai-brief p {
 
@@ -2098,7 +1745,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-stage-grid {
 
@@ -2110,7 +1757,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         .leads-stage-card {
 
@@ -2122,7 +1769,7 @@ export default function EnterpriseLeadsAdmin() {
 
         }
 
- 
+
 
         @media (max-width: 1100px) {
 
@@ -2144,7 +1791,7 @@ export default function EnterpriseLeadsAdmin() {
 
       `}</style>
 
- 
+
 
       <div className="leads-exec-stack">
 
@@ -2164,17 +1811,17 @@ export default function EnterpriseLeadsAdmin() {
 
         />
 
- 
+
 
         <ExecutivePageNav sections={navSections} />
 
       </div>
 
- 
+
 
       {error ? <div className="vs-banner vs-banner-danger">{error}</div> : null}
 
- 
+
 
       {message ? (
 
@@ -2200,7 +1847,7 @@ export default function EnterpriseLeadsAdmin() {
 
       ) : null}
 
- 
+
 
       <CollapsibleSection
 
@@ -2228,7 +1875,7 @@ export default function EnterpriseLeadsAdmin() {
 
         </div>
 
- 
+
 
         <div className="leads-summary-grid" style={{ marginTop: 14 }}>
 
@@ -2254,7 +1901,7 @@ export default function EnterpriseLeadsAdmin() {
 
                       : summary.provisionedCount;
 
- 
+
 
             return (
 
@@ -2288,7 +1935,7 @@ export default function EnterpriseLeadsAdmin() {
 
       </CollapsibleSection>
 
- 
+
 
       <CollapsibleSection
 
@@ -2328,7 +1975,7 @@ export default function EnterpriseLeadsAdmin() {
 
             <option value="">All statuses</option>
 
- 
+
 
             {PIPELINE_STAGES.map((stage) => (
 
@@ -2342,7 +1989,7 @@ export default function EnterpriseLeadsAdmin() {
 
           </select>
 
- 
+
 
           <input
 
@@ -2366,7 +2013,7 @@ export default function EnterpriseLeadsAdmin() {
 
           />
 
- 
+
 
           <button
 
@@ -2384,7 +2031,7 @@ export default function EnterpriseLeadsAdmin() {
 
               });
 
- 
+
 
               setSummaryFilter("all");
 
@@ -2400,7 +2047,7 @@ export default function EnterpriseLeadsAdmin() {
 
       </CollapsibleSection>
 
- 
+
 
       <CollapsibleSection
 
@@ -2448,13 +2095,9 @@ export default function EnterpriseLeadsAdmin() {
 
                 onUpdateLead={handleUpdateLead}
 
-                onApproveLead={handleApproveLead}
-
-                onInviteLead={handleInviteLead}
-
-                onApproveAndInviteLead={handleApproveAndInviteLead}
-
                 onProvisionWorkspace={handleProvisionWorkspace}
+
+                onDeliveryResult={result=>{setMessage(result.message || "");if(result.lead)setLeads(rows=>rows.map(row=>String(row.id)===String(result.lead.id)?normalizeLead({...row,...result.lead}):row));}}
 
               />
 
@@ -2466,7 +2109,7 @@ export default function EnterpriseLeadsAdmin() {
 
       </CollapsibleSection>
 
- 
+
 
       <CollapsibleSection
 
@@ -2492,7 +2135,7 @@ export default function EnterpriseLeadsAdmin() {
 
       </CollapsibleSection>
 
- 
+
 
       <CollapsibleSection
 
@@ -2512,7 +2155,7 @@ export default function EnterpriseLeadsAdmin() {
 
       </CollapsibleSection>
 
- 
+
 
       <BackToTopButton />
 
