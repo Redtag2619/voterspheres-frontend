@@ -1,3 +1,4 @@
+import {canAccessAdministration} from './adminAccess.js';
 export const ENTITLEMENT_BUILD = "7.0.1-simplified-navigation-access";
 
 export const PLAN_LEVELS = Object.freeze({
@@ -116,9 +117,9 @@ const ROUTE_RULES = [
   { prefix: "/billing", minimumPlan: "free", entitlement: "billing" },
 ];
 
-const PLATFORM_ADMIN_ROLES = new Set(["platform_admin", "super_admin"]);
+const PLATFORM_ADMIN_ROLES = new Set(["platform_admin", "super_admin", "platform_operator"]);
 const ADMINISTRATOR_ROLES = new Set([
-  "platform_admin", "super_admin", "admin", "firm_admin", "owner",
+  "platform_admin", "super_admin", "platform_operator", "admin", "firm_admin", "owner",
 ]);
 const EXECUTIVE_ROLES = new Set([
   ...ADMINISTRATOR_ROLES,
@@ -178,10 +179,11 @@ export function getRouteRule(pathname = "") {
 }
 
 export function canAccessRoute({ pathname, planTier, entitlementSet, user } = {}) {
+  if (!canAccessAdministration(user, pathname)) return false;
   const rule = getRouteRule(pathname);
   if (!rule) return true;
 
-  // Platform and firm administrators retain access to every preserved page.
+  // Administrative role restrictions are checked before plan-based access.
   if (isAdministrator(user)) return true;
   if (rule.internal || rule.administratorOnly) return false;
 

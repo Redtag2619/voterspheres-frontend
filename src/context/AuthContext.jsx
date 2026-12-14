@@ -207,7 +207,7 @@ export function AuthProvider({ children }) {
     () => new Set(entitlementState.entitlements || []),
     [entitlementState.entitlements]
   );
-  const platformAdmin = evaluatePlatformAdmin(user) || Boolean(entitlementState.platformAdmin);
+  const platformAdmin = evaluatePlatformAdmin(user);
   const administrator = platformAdmin || evaluateAdministrator(user);
   const executiveUser = administrator || evaluateExecutiveUser(user);
   const accessLevel = getUserAccessLevel(user);

@@ -1,3 +1,4 @@
+import {filterAdministrativePermissions} from './adminAccess.js';
 export const PERMISSIONS = {
   VIEW_DASHBOARD: "VIEW_DASHBOARD",
   VIEW_CANDIDATES: "VIEW_CANDIDATES",
@@ -37,8 +38,12 @@ export function getPermissionsForRole(role) {
   switch (normalizedRole) {
     case "platform_admin":
     case "super_admin":
-    case "admin":
+    case "platform_operator":
       return [...ALL_PERMISSIONS];
+
+    case "admin":
+    case "firm_admin":
+      return ALL_PERMISSIONS.filter(p=>![PERMISSIONS.VIEW_CANDIDATE_ADMIN,PERMISSIONS.VIEW_BETA_ACCESS,PERMISSIONS.VIEW_ENTERPRISE_LEADS].includes(p));
 
     case "strategist":
       return [
@@ -97,7 +102,7 @@ export function enrichUserWithPermissions(user) {
 
   return {
     ...user,
-    permissions
+    permissions: filterAdministrativePermissions(user, permissions)
   };
 }
 

@@ -134,7 +134,7 @@ export const navigationSections = [
 
   section(
     "Administration",
-    "Firm administration, launch operations, customer access, and platform readiness.",
+    "Manage your firm’s users and invitations. Platform controls are restricted to operators.",
     "/admin/firm-users",
     [
       item("Firm Users", "/admin/firm-users", "Manage firm users, roles, and access.", { adminOnly: true }),
@@ -155,7 +155,7 @@ export const navigationSections = [
       item("Beta Onboarding", "/beta-onboarding", "Coordinate customer beta onboarding.", { adminOnly: true }),
       item("Platform Tour", "/platform-tour", "Review the guided customer platform experience.", { adminOnly: true }),
     ],
-    { visibility: "advanced", adminOnly: true, shortLabel: "Admin" }
+    { adminOnly: true, shortLabel: "Admin" }
   ),
 ];
 

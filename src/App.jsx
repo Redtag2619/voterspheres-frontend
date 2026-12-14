@@ -1,3 +1,4 @@
+import {canAccessAdministration} from './lib/adminAccess.js';
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
@@ -152,6 +153,10 @@ function RequireAuth() {
   if (!isAuthenticated) {
     const next = encodeURIComponent(`${location.pathname}${location.search}${location.hash}`);
     return <Navigate to={`/login?next=${next}`} replace />;
+  }
+
+  if (!canAccessAdministration(user, `${location.pathname}${location.search}`)) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
