@@ -379,7 +379,7 @@ export default function Signup() {
                   name="first_name"
                   value={form.first_name}
                   onChange={handleChange}
-                  placeholder="Mark"
+                  placeholder="First name"
                   required
                 />
               </div>
@@ -391,7 +391,7 @@ export default function Signup() {
                   name="last_name"
                   value={form.last_name}
                   onChange={handleChange}
-                  placeholder="Stephens"
+                  placeholder="Last name"
                   required
                 />
               </div>
@@ -404,7 +404,7 @@ export default function Signup() {
                 name="firm_name"
                 value={form.firm_name}
                 onChange={handleChange}
-                placeholder="Red Tag Strategies"
+                placeholder="Company or campaign name"
                 required
               />
             </div>
