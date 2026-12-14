@@ -1,3 +1,4 @@
+import GoogleClientInbox from '../components/leads/GoogleClientInbox.jsx';
 import LeadDeliveryActions from "../components/leads/LeadDeliveryActions.jsx";
 import { useEffect, useMemo, useState } from "react";
 
@@ -1792,6 +1793,8 @@ export default function EnterpriseLeadsAdmin() {
       `}</style>
 
 
+
+      <GoogleClientInbox leads={leads} />
 
       <div className="leads-exec-stack">
 

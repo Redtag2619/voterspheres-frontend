@@ -1,0 +1,7 @@
+export const inboxPath='/enterprise-leads/admin/inbox';
+export const googleThreadUrl=id=>/^[a-zA-Z0-9_-]{1,128}$/.test(String(id))?'https://mail.google.com/mail/u/info%40voterspheres.org/#all/'+encodeURIComponent(id):null;
+export const replyOutcome=attempt=>attempt?.status==='accepted'?'Google accepted this reply. Inbox delivery is not confirmed.':attempt?.status==='reviewed'?'Sending attempt reviewed. This does not confirm delivery.':'The reply outcome is uncertain or still pending. Check Gmail Sent mail before another send.';
+export function takeGoogleReturn(location,history){const url=new URL(location.href);if(!url.searchParams.has('code')&&!url.searchParams.has('error'))return null;if(!url.searchParams.has('state'))return null;const result={code:url.searchParams.get('code'),state:url.searchParams.get('state'),error:url.searchParams.get('error')};for(const key of ['code','state','scope','authuser','prompt','error','error_description','hd'])url.searchParams.delete(key);history.replaceState(history.state,'',url.pathname+url.search+url.hash);return result;}
+// A shared promise prevents a second code exchange during React's development effect replay.
+let returned=null,exchange=null;
+export function completeGoogleReturn(api){if(!returned)returned=takeGoogleReturn(window.location,window.history);if(!returned)return null;if(!exchange){exchange=returned.error?Promise.reject(Error('Google connection was cancelled.')):api.post(inboxPath+'/complete',{code:returned.code,state:returned.state});}return exchange;}
