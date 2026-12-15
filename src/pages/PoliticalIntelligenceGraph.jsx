@@ -71,12 +71,13 @@ export default function PoliticalIntelligenceGraph() {
         </>}
         <div id="pi-coverage" className="pg-anchor pg-coverage"><h3>Data availability</h3>
         {unavailable.length>0&&<p role="alert" className="pg-notice">Some sources are unavailable: {unavailable.map(s=>s.source).join(', ')}. This view may be incomplete. Unavailable does not mean no records exist.</p>}
+        {(graph.sources||[]).some(source=>source.source==='public_fec_vendor_research'&&source.status==='available')&&<p className="pge-muted">Public FEC vendor research is included separately from your firm’s vendor relationships. It is a limited sample of saved payee records, not a complete directory, verified company list or spending total. Search a payee name or select “Public FEC vendor research” above.</p>}
         <p className="pge-muted">Last retrieved {new Date(status.fetchedAt).toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'})} CT. This is the retrieval time, not the date every source was updated. Counts cover this response only.</p>
         <details><summary>Coverage counts and record-quality details</summary>
         <div className="pg-stats"><span><strong>{graph.nodes.length}</strong> available records</span><span><strong>{graph.edges.length}</strong> saved connections</span><span><strong>{entityMatches.length}</strong> matching records</span></div>
         <p className="pge-muted">Fetched {new Date(status.fetchedAt).toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'})} CT. Counts describe this loaded response, not complete national coverage.</p>
         {cycle&&!graph.nodes.some(n=>n.type!=='firm'&&n.type!=='state'&&graphCycle(n.raw)===cycle)&&<p role="status" className="pg-notice">No saved records explicitly marked for cycle {cycle} were returned. Selecting a cycle does not import new data.</p>}
-        {unavailable.length>0&&<p role="alert" className="pg-notice">Some backend sources could not be read: {unavailable.map(s=>s.source).join(', ')}. Their records are unavailable, not confirmed empty. Other saved records remain visible.</p>}
+
         {graph.coverage?.omitted_nodes>0&&<p className="pg-notice">This response omits {graph.coverage.omitted_nodes} entities because of its display limit.</p>}
         {graph.illustrative&&<p className="pg-notice">The response identifies these records as demonstration data.</p>}
         {warnings.length>0&&<p className="pg-notice">Some records could not be displayed: {warnings.map(([key,count])=>`${count} ${warningLabels[key]}`).join('; ')}. Conflicting identities and unresolved endpoints are excluded from the map; no records were changed.</p>}
