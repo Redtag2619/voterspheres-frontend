@@ -6,10 +6,11 @@ import SectionCard from '../components/ui/SectionCard';
 import {recordOverview, readableGraphFacts} from '../lib/politicalIntelligencePresentation.js';
 import PoliticalNetworkExplorer from '../components/graphs/PoliticalNetworkExplorer.jsx';
 import '../components/graphs/PoliticalNetworkExplorer.css';
-import {normalizePoliticalGraph,graphNodeMatches,searchableGraphNodes,graphText,graphLabel,typeLabel,graphCycle,graphState,normalizeGraphState,GRAPH_STATES,graphLatestRequest} from '../lib/politicalGraphExplorer.js';
+import {normalizePoliticalGraph,graphNodeMatches,searchableGraphNodes,graphText,graphLabel,typeLabel,graphCycle,graphState,normalizeGraphState,GRAPH_STATES,graphLatestRequest,graphPage} from '../lib/politicalGraphExplorer.js';
 
 export default function PoliticalIntelligenceGraph() {
   const [filters,setFilters]=useWorkflowFilters({q:'',state:'',type:'',risk:''});
+  const [recordPage,setRecordPage]=useState(0);
   const [relationship,setRelationship]=useState(''),[cycle,setCycle]=useState(''),[focusId,setFocusId]=useState(''),[resetToken,setResetToken]=useState(0);
   const [status,setStatus]=useState({scope:'',loading:true,data:null,error:'',fetchedAt:null});
   const requests=useRef(null);if(!requests.current)requests.current=graphLatestRequest();
@@ -30,6 +31,8 @@ export default function PoliticalIntelligenceGraph() {
   const cycles=useMemo(()=>[...new Set(['2026','2028','2030',...(graph?.nodes||[]).map(n=>graphCycle(n.raw)).filter(value=>/^\d{4}$/.test(value)&&Number(value)>=1900&&Number(value)<=2200&&Number(value)%2===0)])].sort(),[graph]);
   const graphFilters=useMemo(()=>({state:scope,type:filters.type,risk:filters.risk,relationship,cycle}),[scope,filters.type,filters.risk,relationship,cycle]);
   const entityMatches=useMemo(()=>searchableGraphNodes((graph?.nodes||[]).filter(n=>graphNodeMatches(n,graphFilters)),filters.q||''),[graph,graphFilters,filters.q]);
+  const recordChoices=graphPage(entityMatches,recordPage,20);
+  useEffect(()=>setRecordPage(0),[graph,filters.q,filters.type,filters.risk,scope,cycle]);
   const selected=entityMatches.find(n=>n.id===focusId)||entityMatches[0]||null;
   const selectedId=selected?.id||'';
   const overview=selected?recordOverview(graph,selectedId,graphFilters):null;
@@ -47,7 +50,9 @@ export default function PoliticalIntelligenceGraph() {
         <div className="pg-controls"><label>Search records<input value={filters.q||''} onChange={e=>setFilters({...filters,q:e.target.value})} placeholder="Name, record ID or keyword" type="search"/></label>
 <label>State<select value={scope} onChange={e=>setFilters({...filters,state:e.target.value})}><option value="">All available states</option>{scope&&!states.includes(scope)&&<option value={scope}>{GRAPH_STATES[scope]||scope}</option>}{states.map(state=><option key={state} value={state}>{GRAPH_STATES[state]||state}</option>)}</select></label>
 <label>Election cycle<select value={cycle} onChange={e=>setCycle(e.target.value)}><option value="">All cycles, including undated records</option>{cycle&&!cycles.includes(cycle)&&<option value={cycle}>{cycle} (no loaded matches)</option>}{cycles.map(value=><option key={value} value={value}>{value}</option>)}</select></label></div>
-        <div className="pg-record-chooser"><label>Select a record<select value={selectedId} onChange={e=>setFocusId(e.target.value)} disabled={!entityMatches.length}><option value="" disabled>{entityMatches.length} matching records</option>{entityMatches.map(n=><option value={n.id} key={n.id}>{n.label} · {typeLabel(n.type)}</option>)}</select></label></div>
+        <div className="pg-record-chooser"><label>Select a record<select value={selectedId} onChange={e=>setFocusId(e.target.value)} disabled={!entityMatches.length}><option value="" disabled>{entityMatches.length} matching records</option>{selected&&!recordChoices.items.some(n=>n.id===selectedId)&&<option value={selectedId}>{selected.label} · {typeLabel(selected.type)} (selected)</option>}{recordChoices.items.map(n=><option value={n.id} key={n.id}>{n.label} · {typeLabel(n.type)}</option>)}</select></label></div>
+        {entityMatches.length>0&&<nav className="pge-tools" aria-label="Record chooser pages" style={{marginTop:10}}><button type="button" disabled={recordChoices.index===0} onClick={()=>setRecordPage(recordChoices.index-1)}>Previous records</button><span role="status">Choices {recordChoices.index*20+1}–{Math.min(recordChoices.total,(recordChoices.index+1)*20)} of {recordChoices.total} · Page {recordChoices.index+1} of {recordChoices.pages}</span><button type="button" disabled={recordChoices.index===recordChoices.pages-1} onClick={()=>setRecordPage(recordChoices.index+1)}>Next records</button></nav>}
+        <p className="pge-muted">Search covers every record returned in this snapshot, including records on other chooser pages. Each page offers 20 choices; your selected record stays available. Source sampling limits still apply.</p>
         <details className="pg-advanced"><summary>More filters: record type, status and relationship</summary><div className="pg-controls"><label>Record type<select value={filters.type||''} onChange={e=>setFilters({...filters,type:e.target.value})}><option value="">All entity types</option>{filters.type&&!types.includes(filters.type)&&<option value={filters.type}>{typeLabel(filters.type)} (no loaded matches)</option>}{types.map(type=><option key={type} value={type}>{typeLabel(type)}</option>)}</select></label>
 <label>Status or risk label<select value={filters.risk||''} onChange={e=>setFilters({...filters,risk:e.target.value})}><option value="">All supplied labels</option>{filters.risk&&!risks.includes(filters.risk)&&<option value={filters.risk}>{filters.risk} (no loaded matches)</option>}{risks.map(risk=><option key={risk} value={risk}>{graphLabel(risk)}</option>)}</select></label>
 <label>Connection type<select value={relationship} onChange={e=>setRelationship(e.target.value)}><option value="">All recorded connections</option>{relationship&&!relationships.includes(relationship)&&<option value={relationship}>{relationship} (no loaded matches)</option>}{relationships.map(value=><option key={value} value={value}>{value}</option>)}</select></label></div><p className="pge-muted">Labels come from the saved records. A status such as Active or Generated is not a risk assessment. The relationship filter narrows connections, not search results.</p></details>
@@ -78,7 +83,7 @@ export default function PoliticalIntelligenceGraph() {
         <p className="pge-muted">Fetched {new Date(status.fetchedAt).toLocaleString('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'})} CT. Counts describe this loaded response, not complete national coverage.</p>
         {cycle&&!graph.nodes.some(n=>n.type!=='firm'&&n.type!=='state'&&graphCycle(n.raw)===cycle)&&<p role="status" className="pg-notice">No saved records explicitly marked for cycle {cycle} were returned. Selecting a cycle does not import new data.</p>}
 
-        {graph.coverage?.omitted_nodes>0&&<p className="pg-notice">This response omits {graph.coverage.omitted_nodes} entities because of its display limit.</p>}
+        {graph.coverage?.omitted_nodes>0&&<p className="pg-notice">The response safety limit omitted {graph.coverage.omitted_nodes} records. Those records cannot be searched here; narrow the cycle or review the source page.</p>}
         {graph.illustrative&&<p className="pg-notice">The response identifies these records as demonstration data.</p>}
         {warnings.length>0&&<p className="pg-notice">Some records could not be displayed: {warnings.map(([key,count])=>`${count} ${warningLabels[key]}`).join('; ')}. Conflicting identities and unresolved endpoints are excluded from the map; no records were changed.</p>}
         </details></div>
