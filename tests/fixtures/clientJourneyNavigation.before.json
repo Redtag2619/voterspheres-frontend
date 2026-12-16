@@ -1,0 +1,763 @@
+[
+  {
+    "label": "Start here",
+    "shortLabel": "Start",
+    "featured": true,
+    "description": "Follow research through to an owned opportunity and a recorded outcome.",
+    "startAt": "/research-to-opportunity",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Research to Opportunity",
+        "to": "/research-to-opportunity",
+        "description": "A practical guide from research to a confirmed outcome.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "Research",
+    "shortLabel": "Research",
+    "featured": false,
+    "description": "Find people and organizations, then review the supporting information.",
+    "startAt": "/candidates",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Candidates",
+        "to": "/candidates",
+        "description": "Search candidates and open complete candidate intelligence profiles.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Consultants",
+        "to": "/consultants",
+        "description": "Research consultants before opening a source-linked opportunity.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Vendor Network",
+        "to": "/vendors",
+        "description": "Political vendors, capabilities, relationships, and deployment readiness.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Political Intelligence Graph",
+        "to": "/political-intelligence",
+        "description": "Connected candidates, committees, organizations, consultants, and signals.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign Finance Intelligence",
+        "to": "/campaign-finance-intelligence",
+        "description": "FEC filings, receipts, spending, cash, committees, and PAC activity.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Power & Influence Rankings",
+        "to": "/power-rankings",
+        "description": "Comparative political influence, network power, and strategic importance.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "Opportunities",
+    "shortLabel": "Opportunities",
+    "featured": false,
+    "description": "Create from a research record, assign an owner and maintain the opportunity through Won or Lost.",
+    "startAt": "/revenue-pipeline",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Revenue Pipeline",
+        "to": "/revenue-pipeline",
+        "description": "Prospects, deal stages, projected revenue, and next actions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Opportunity Engine",
+        "to": "/opportunity-engine",
+        "description": "Discover and prioritize prospective campaign opportunities.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "Execution",
+    "shortLabel": "Execution",
+    "featured": false,
+    "description": "Assign follow-up work, track completion and coordinate delivery.",
+    "startAt": "/command-center",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Command Center",
+        "to": "/command-center",
+        "description": "Tasks, assignments, deadlines, escalation, and execution.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Task Ownership",
+        "to": "/task-ownership",
+        "description": "Detailed ownership, accountability, and completion monitoring.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign CRM",
+        "to": "/campaign-crm",
+        "description": "Contacts, interactions, follow-ups, and relationship ownership.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "MailOps",
+        "to": "/mailops",
+        "description": "Direct-mail planning, approvals, targeting, production, and delivery.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "Reports & clients",
+    "shortLabel": "Reports",
+    "featured": false,
+    "description": "Review findings, share deliverables and manage client access.",
+    "startAt": "/intelligence-reports",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Intelligence Reports",
+        "to": "/intelligence-reports",
+        "description": "Create, approve, manage, and deliver intelligence reports.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Report Exports",
+        "to": "/report-exports",
+        "description": "Export jobs, formats, distribution, and delivery history.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Client Portal",
+        "to": "/client-portal-admin",
+        "description": "Client access, shared intelligence, deliverables, and approvals.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "More tools",
+    "shortLabel": "More tools",
+    "featured": false,
+    "description": "Executive overviews, additional intelligence, campaign tools and firm operations.",
+    "startAt": "/executive-workspace",
+    "visibility": "core",
+    "adminOnly": false,
+    "items": [
+      {
+        "label": "Executive Workspace",
+        "to": "/executive-workspace",
+        "description": "Daily priorities, alerts, tasks, and shortcuts.",
+        "keywords": "home dashboard daily overview",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Unified Executive Intelligence",
+        "to": "/executive-intelligence",
+        "description": "A synthesized briefing across polling, finance, news, signals, and operations.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Executive AI Command Platform",
+        "to": "/executive-ai-command-platform",
+        "description": "Ask questions and receive complete evidence-backed intelligence briefings.",
+        "keywords": "ai copilot chief of staff candidate briefing",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Mission Control",
+        "to": "/mission-control",
+        "description": "Monitor urgent risks, campaign conditions, and coordinated activity.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Executive Decision Intelligence",
+        "to": "/executive-decision-intelligence",
+        "description": "Compare options, consequences, confidence, and recommended decisions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Dashboard",
+        "to": "/dashboard",
+        "description": "Legacy operating snapshot preserved for authorized users.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Platform Intelligence",
+        "to": "/platform-intelligence",
+        "description": "Platform-wide intelligence coverage and operating context.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Political Intelligence Fabric",
+        "to": "/political-intelligence-fabric",
+        "description": "Enterprise intelligence connections and provider coverage.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "National Command",
+        "to": "/national-command",
+        "description": "National command view across campaigns and jurisdictions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Autonomous Campaign Operations",
+        "to": "/autonomous-campaign-operations",
+        "description": "Automated monitoring and operational recommendations.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Political Signals",
+        "to": "/political-signals",
+        "description": "Evidence-backed political, electoral, and organizational developments.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Polling Intelligence",
+        "to": "/executive-polling-intelligence",
+        "description": "Polling, trends, averages, margins, and pollster analysis.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Narrative Intelligence",
+        "to": "/narrative-intelligence",
+        "description": "News narratives, sentiment, media momentum, and emerging risks.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Political Money Exposure",
+        "to": "/dark-money-exposure",
+        "description": "Money flows, disclosure gaps, transfers, and dark-money indicators.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Relationship Graph",
+        "to": "/relationship-graph",
+        "description": "Legacy relationship exploration preserved for authorized users.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Influence Dashboard",
+        "to": "/influence",
+        "description": "Detailed influence scoring and relationship leverage.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Narrative Response",
+        "to": "/narrative-response",
+        "description": "Convert narrative risk into coordinated response actions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Signal Matching",
+        "to": "/signal-matching",
+        "description": "Match signals to candidates, campaigns, and workspaces.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Live Intelligence Layer",
+        "to": "/live-intelligence-layer",
+        "description": "Inspect live intelligence feeds and operating events.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Live Data Refresh",
+        "to": "/live-data-refresh",
+        "description": "Review and initiate supported provider refresh workflows.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign Overview",
+        "to": "/campaign-workspace/overview",
+        "description": "Selected campaign updates, source evidence, open tasks, and latest report.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Donor Network",
+        "to": "/donors",
+        "description": "Donor relationships, contribution patterns, and cultivation opportunities.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Endorsement Intelligence",
+        "to": "/endorsements",
+        "description": "Endorsements, validators, organizations, and endorsement opportunities.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign War Room",
+        "to": "/war-room",
+        "description": "Active threats, coordinated responses, and rapid campaign decisions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Fundraising Intelligence",
+        "to": "/fundraising",
+        "description": "Detailed candidate fundraising comparisons and performance.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign Studio AI",
+        "to": "/campaign-operations-studio",
+        "description": "Develop campaign content, plans, and operating workflows.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Strategic Advisor",
+        "to": "/strategic-advisor",
+        "description": "Generate strategic guidance from current campaign intelligence.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "AI Tactical",
+        "to": "/ai-tactical",
+        "description": "Translate strategy into immediate tactical actions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Executive Forecast",
+        "to": "/forecast",
+        "description": "Current race outlook, probability, momentum, and risk.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Predictive Campaign Simulation",
+        "to": "/predictive-campaign-simulation",
+        "description": "Test strategic scenarios and projected consequences.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Strategy Recommendations",
+        "to": "/strategy",
+        "description": "Prioritized recommendations with rationale, owner, urgency, and status.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "National Coalition Intelligence",
+        "to": "/coalitions",
+        "description": "Coalition opportunities, bridge organizations, and alliance development.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Campaign Opportunity Heatmap",
+        "to": "/campaign-opportunity-heatmap",
+        "description": "Geographic and strategic opportunity prioritization.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "National Political Digital Twin",
+        "to": "/national-political-digital-twin",
+        "description": "Advanced model of the national political environment.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "State Operations",
+        "to": "/state-operations",
+        "description": "State and county or parish operating intelligence.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Election Map",
+        "to": "/map",
+        "description": "Races, candidates, election geography, and competitive conditions.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Universal Search",
+        "to": "/search",
+        "description": "Search candidates, organizations, intelligence, reports, and operations.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "State Operations Map",
+        "to": "/state-operations-map",
+        "description": "Legacy interactive state operations map.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Executive Operations Map",
+        "to": "/operations-map",
+        "description": "Executive geographic posture, risk, and activity.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Notifications",
+        "to": "/notifications",
+        "description": "Alerts, updates, and items requiring attention.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      },
+      {
+        "label": "Consultant Business Suite",
+        "to": "/business-suite",
+        "description": "Clients, engagements, firm performance, and business operations.",
+        "keywords": "",
+        "featured": true,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Billing",
+        "to": "/billing",
+        "description": "Plan, invoices, payment method, usage, and upgrades.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": false
+      },
+      {
+        "label": "Revenue Intelligence",
+        "to": "/revenue-intelligence",
+        "description": "Detailed revenue analytics and business performance.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "advanced",
+        "adminOnly": false
+      }
+    ]
+  },
+  {
+    "label": "Administration",
+    "shortLabel": "Admin",
+    "featured": false,
+    "description": "Manage your firm’s users and invitations. Platform controls are restricted to operators.",
+    "startAt": "/admin/firm-users",
+    "visibility": "core",
+    "adminOnly": true,
+    "items": [
+      {
+        "label": "Firm Users",
+        "to": "/admin/firm-users",
+        "description": "Manage firm users, roles, and access.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Firm Invites",
+        "to": "/admin/firm-invites",
+        "description": "Invite and onboard firm users.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Candidate Profiles",
+        "to": "/admin/candidate-profiles",
+        "description": "Administer candidate profile records.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Beta Access",
+        "to": "/admin/beta-access",
+        "description": "Manage beta participation and customer access.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Live Intelligence Administration",
+        "to": "/admin/live-intelligence",
+        "description": "Administer providers and refresh state.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Admin Alerts",
+        "to": "/admin/alerts",
+        "description": "Review platform administrative alerts.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Enterprise Leads",
+        "to": "/admin/enterprise-leads",
+        "description": "Manage demo requests and enterprise prospects.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Admin Platform Tour",
+        "to": "/platform-tour?mode=admin",
+        "description": "Run the administrator platform tour.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Launch Automation",
+        "to": "/launch-automation",
+        "description": "Operate launch automation workflows.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Launch Data Seeder",
+        "to": "/launch-data-seeder",
+        "description": "Seed and validate launch data.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Launch Assets",
+        "to": "/launch-assets",
+        "description": "Manage launch assets and readiness material.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Launch Readiness",
+        "to": "/launch-readiness",
+        "description": "Review launch gates and readiness status.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Launch QA",
+        "to": "/launch-qa",
+        "description": "Run launch quality-assurance checks.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Production Hardening",
+        "to": "/production-hardening",
+        "description": "Review production security and resilience controls.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Database Stability",
+        "to": "/database-stability",
+        "description": "Monitor database stability and operating checks.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Beta Onboarding",
+        "to": "/beta-onboarding",
+        "description": "Coordinate customer beta onboarding.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      },
+      {
+        "label": "Platform Tour",
+        "to": "/platform-tour",
+        "description": "Review the guided customer platform experience.",
+        "keywords": "",
+        "featured": false,
+        "visibility": "core",
+        "adminOnly": true
+      }
+    ]
+  }
+]
