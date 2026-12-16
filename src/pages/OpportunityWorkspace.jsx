@@ -4,9 +4,11 @@ import {api} from '../services/api';
 import {useAuth} from '../context/AuthContext.jsx';
 import PageShell from '../components/ui/PageShell';
 import SectionCard from '../components/ui/SectionCard';
-import {stages,safeEvidenceUrl,displayValue,draftFrom,opportunityTaskUrl} from '../lib/opportunityWorkflow.js';
+import {stages,safeEvidenceUrl,displayValue,opportunityTaskUrl} from '../lib/opportunityWorkflow.js';
 
 import {savedOpportunityProgress,stageGuidance} from '../lib/researchOpportunityJourney.js';
+
+import {stageDraftFrom,selectOpportunityStage,stageDraftPayload} from '../lib/opportunityStageDrafts.js';
 
 const base='/revenue-pipeline/opportunities';
 const message=e=>e.response?.data?.error||e.message||'Opportunity request failed.';
@@ -37,18 +39,20 @@ export default function OpportunityWorkspace(){
     const version=++request.current;let active=true;
     setLoading(true);setData(null);setError('');setDirty(false);setNotice('');setTaskTitle('');taskRequest.current=null;
     Promise.all([api.get(base+'/options'),creating?api.get(base+'/preview',{params:{kind,key}}):api.get(base+'/'+id)])
-      .then(([o,r])=>{if(!active)return;setOptions(o.data);setData(r.data);setForm(creating?{title:r.data.name,stage:'lead',owner_user_id:String(user?.id||''),notes:'',next_step:'',workspace_id:''}:draftFrom(r.data.opportunity));})
+      .then(([o,r])=>{if(!active)return;setOptions(o.data);setData(r.data);setForm(creating?{title:r.data.name,stage:'lead',owner_user_id:String(user?.id||''),notes:'',next_step:'',workspace_id:''}:stageDraftFrom(r.data.opportunity));})
       .catch(e=>{if(active)setError(message(e));}).finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;if(request.current===version)request.current++;};
   },[id,creating,kind,key,reload,user?.id]);
   const scopeReady=Boolean(data&&(creating?data.reference?.kind===kind&&data.reference?.key===key:String(data.opportunity?.deal_id)===id));
-  const editable=scopeReady&&(creating||Boolean(data?.can_edit));
-  const change=(field,value)=>{setForm(f=>({...f,[field]:value}));setDirty(true);};
+  const stageNotesReady=options.stage_notes_version===1&&(creating||data?.stage_notes_version===1);
+  const editable=scopeReady&&stageNotesReady&&(creating||Boolean(data?.can_edit));
+  const change=(field,value)=>{setForm(f=>field==='stage'?selectOpportunityStage(f,value):({...f,[field]:value}));if(field==='stage'){setTaskTitle('');taskRequest.current=null;}setDirty(true);};
   async function save(event,review=false){
-    event?.preventDefault();if(busy||!scopeReady||loading)return;
+    event?.preventDefault();if(busy||!editable||loading)return;
     const version=request.current;setBusy(true);setError('');setNotice('');
     try{
-      const payload=creating?{...form,kind,key,source_hash:data.hash}:{...form,revision:data.opportunity.revision,...(review?{review_source_hash:data.current_source?.hash}:{})};
+      const fields=stageDraftPayload(form);
+      const payload=creating?{...fields,kind,key,source_hash:data.hash}:{...fields,revision:data.opportunity.revision,...(review?{review_source_hash:data.current_source?.hash}:{})};
       const response=creating?await api.post(base,payload):await api.put(base+'/'+id,payload);
       if(version!==request.current)return;
       if(creating)navigate(base+'/'+response.data.deal_id,{replace:true});
@@ -57,14 +61,14 @@ export default function OpportunityWorkspace(){
     finally{setBusy(false);}
   }
   async function task(){
-    if(busy||!scopeReady||loading)return;const version=request.current;setBusy(true);setError('');
+    if(busy||!editable||loading)return;const version=request.current;setBusy(true);setError('');
     taskRequest.current ||= crypto.randomUUID();
     try{
       const r=await api.post(base+'/'+id+'/tasks',{title:taskTitle||form.next_step,request_id:taskRequest.current});
       if(version!==request.current)return;
       const {data:latest}=await api.get(base+'/'+id);
       if(version!==request.current)return;
-      setData(latest);setForm(draftFrom(latest.opportunity));setTaskTitle('');taskRequest.current=null;setNotice('Follow-up task #'+r.data.task_id+' is available in Command Center.');
+      setData(latest);setForm(stageDraftFrom(latest.opportunity));setTaskTitle('');taskRequest.current=null;setNotice('Follow-up task #'+r.data.task_id+' is available in Command Center.');
     }catch(e){if(version===request.current)setError(message(e));}finally{setBusy(false);}
   }
   return <PageShell eyebrow="Revenue Pipeline" title={creating?'Create opportunity':data?.opportunity?.title||'Opportunity workspace'} description="Research, owner updates and follow-up in one place.">
@@ -83,7 +87,8 @@ export default function OpportunityWorkspace(){
         </nav>
         {!creating&&dirty?<p role="status">The form has unsaved changes. Save before relying on the progress above.</p>:null}
       </SectionCard>
-      <SectionCard title={creating?'Opportunity setup':'Owner workspace'} subtitle="Your notes, stage and next step stay separate from imported source updates.">
+      <SectionCard title={creating?'Opportunity setup':'Owner workspace'} subtitle="Notes and next steps are saved separately for each stage. Switching stages keeps your drafts until you save or reload.">
+        {!stageNotesReady?<p role="alert">Stage-specific notes require the updated backend. Reload after deployment; editing is disabled to protect existing notes.</p>:null}
         <form onSubmit={save} style={{display:'grid',gap:14}}>
           <fieldset id="opportunity-owner" disabled={!editable||busy} style={{border:0,padding:0,minWidth:0,display:'grid',gap:14}}>
             <label>Opportunity title<input style={control} required maxLength={300} value={form.title} onChange={e=>change('title',e.target.value)}/></label>
@@ -92,17 +97,20 @@ export default function OpportunityWorkspace(){
               <label>Owner<select style={control} required value={form.owner_user_id} onChange={e=>change('owner_user_id',e.target.value)}><option value="">Select owner</option>{!options.owners.some(o=>String(o.id)===form.owner_user_id)&&form.owner_user_id?<option value={form.owner_user_id}>Previous owner #{form.owner_user_id} (inactive)</option>:null}{options.owners.map(o=><option key={o.id} value={o.id}>{[o.first_name,o.last_name].filter(Boolean).join(' ')||o.email}</option>)}</select></label>
               {creating?<label>Campaign workspace<select style={control} value={form.workspace_id} onChange={e=>change('workspace_id',e.target.value)}><option value="">Firmwide</option>{options.workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>:null}
             </div>
-            <label id="opportunity-notes">Next step<input style={control} maxLength={2000} value={form.next_step} onChange={e=>change('next_step',e.target.value)}/></label>
-            <label>Owner notes<textarea style={control} rows={7} maxLength={20000} value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
+            <label id="opportunity-notes">Next step for {form.stage}<input style={control} maxLength={2000} value={form.next_step} onChange={e=>change('next_step',e.target.value)}/></label>
+            <label>Notes for {form.stage}<textarea style={control} rows={7} maxLength={20000} value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
             <button type="submit" className="vs-button" disabled={busy}>{busy?'Saving...':creating?'Create or open existing opportunity':'Save owner updates'}</button>
           </fieldset>
-          {!editable?<p>Only the owner or a firm administrator can edit this opportunity.</p>:null}
+          {stageNotesReady&&!editable?<p>Only the owner or a firm administrator can edit this opportunity.</p>:null}
           {dirty?<p role="status">You have unsaved edits.</p>:null}
         </form>
         {!creating?<button type="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>{dirty?'Reload and discard unsaved edits':'Check for source updates'}</button>:null}
       </SectionCard>
       {!creating?<SectionCard title="New source information" subtitle="Compared with the last reviewed copy. Checking source updates never replaces your notes or stage.">
         {data.source_status!=='available'?<p role="status">Source {data.source_status}. The last reviewed source remains available below.</p>:data.changes.length?<><p>{data.changes.length} source fields changed.</p>{data.changes.map(c=><details key={c.field}><summary>{c.field.replaceAll('_',' ')}</summary><p>Last reviewed</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{displayValue(c.before)}</pre><p>Latest</p><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{displayValue(c.after)}</pre></details>)}<button type="button" disabled={!editable||busy||dirty} onClick={e=>save(e,true)}>Mark latest source reviewed</button>{dirty?<p>Save owner updates before marking source changes reviewed.</p>:null}</>:<p>No changes in the linked source since the last review. This does not establish complete coverage.</p>}
+      </SectionCard>:null}
+      {!creating?<SectionCard title="Saved notes by stage" subtitle="Saved entries only. Existing legacy notes belong to the stage saved when this feature was installed; earlier history cannot be reconstructed.">
+        {stages.map(stage=>{const entry=data.opportunity.stage_notes?.[stage];return entry?<details key={stage}><summary>{stage}{stage===data.opportunity.stage?' · Current saved stage':''}</summary><p>Next step: {entry.next_step||'Not recorded'}</p><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{entry.notes||'No notes recorded.'}</p></details>:null;})}
       </SectionCard>:null}
       <Source source={creating?data:data.current_source} label={creating?'Information to attach':'Latest linked research'}/>
       {!creating?<><details><summary>Last reviewed source copy</summary><Source source={data.opportunity.reviewed_source} label="Last reviewed information"/></details>
