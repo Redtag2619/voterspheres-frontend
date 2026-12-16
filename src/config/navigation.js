@@ -1,3 +1,5 @@
+import {clientJourneyNavigation} from "./clientJourneyNavigation.js";
+
 const item = (label, to, description, options = {}) => ({
   label,
   to,
@@ -19,7 +21,7 @@ const section = (label, description, startAt, items, options = {}) => ({
   items,
 });
 
-export const navigationSections = [
+const existingSections = [
   section(
     "Executive",
     "Understand the operating picture, receive intelligence, and make decisions.",
@@ -158,6 +160,8 @@ export const navigationSections = [
     { adminOnly: true, shortLabel: "Admin" }
   ),
 ];
+
+export const navigationSections = clientJourneyNavigation(existingSections, item, section);
 
 export const flattenedNavigation = navigationSections.flatMap((group) =>
   group.items.map((entry) => ({

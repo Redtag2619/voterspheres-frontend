@@ -1,0 +1,10 @@
+.vs-opportunity-journey{border:1px solid var(--vs-border,#34445b);border-radius:14px;padding:14px;margin-bottom:16px;background:var(--vs-surface,#111c2e);color:var(--vs-text,#edf3ff)}
+.vs-journey-heading{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.vs-opportunity-journey a{color:var(--vs-text,#edf3ff);text-decoration:underline;text-underline-offset:3px}
+.vs-opportunity-journey ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:12px 0}
+.vs-opportunity-journey li{padding:7px 10px;border:1px solid var(--vs-border,#34445b);border-radius:8px;font-size:13px}
+.vs-opportunity-journey li[aria-current=step]{border-color:#ff942f;background:#5a310d}
+.vs-opportunity-journey p{margin:0;font-size:13px;line-height:1.6}
+.vs-journey-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.vs-journey-cards a{display:inline-block;margin:5px 12px 5px 0;text-decoration:underline}
+.vs-journey-progress{display:flex;gap:12px;flex-wrap:wrap;padding-left:20px;line-height:1.7}

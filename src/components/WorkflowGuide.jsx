@@ -1,3 +1,4 @@
+import OpportunityJourney from "./opportunities/OpportunityJourney.jsx";
 import {Link, useLocation} from "react-router-dom";
 import {useAuth} from "../context/AuthContext.jsx";
 import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
@@ -14,10 +15,10 @@ export default function WorkflowGuide() {
   const auth = useAuth();
   const {scope, updateScope, href, activeWorkspace, activeWorkspaceId} = useWorkflowScope();
   const page = workflowPage(pathname);
-  if (!page) return null;
+  if (!page) return <OpportunityJourney />;
   const links = page.next.filter(path => canAccessRoute({...auth, pathname: path}) && hasAllPermissions(auth.user, [permissions[path] || (commandRoutes.has(path) ? PERMISSIONS.VIEW_COMMAND_CENTER : null)].filter(Boolean)));
   const finance = ["/campaign-finance-intelligence", "/fundraising"].includes(pathname);
-  return <aside className="vs-workflow-guide" aria-label="Page purpose and next steps">
+  return <><OpportunityJourney /><aside className="vs-workflow-guide" aria-label="Page purpose and next steps">
     <p>{page.purpose}</p>
     <div className="vs-workflow-context">
       {activeWorkspace?.name && <span>Workspace: {activeWorkspace.name}</span>}
@@ -32,5 +33,5 @@ export default function WorkflowGuide() {
     {links.length > 0 && <nav aria-label="Continue this workflow">{links.map(path => <Link key={path} to={href(path)}>{flattenedNavigation.find(item => item.to === path)?.label || path}</Link>)}</nav>}
     {["/command-center", "/task-ownership"].includes(pathname) && <small>The task list follows the workspace view selected above{scope.state ? ` and state ${scope.state}` : ""}. Overview and workload summaries keep their original scope.</small>}
     {!finance && (scope.cycle || scope.candidate_id) && <small>Context follows your links; this page applies its own available filters.</small>}
-  </aside>;
+  </aside></>;
 }

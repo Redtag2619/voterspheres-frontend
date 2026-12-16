@@ -41,6 +41,7 @@ const PLAN_ENTITLEMENTS = Object.freeze({
 });
 
 const ROUTE_RULES = [
+  { prefix: "/research-to-opportunity", minimumPlan: "starter", entitlement: "dashboard" },
   { prefix: "/production-hardening", internal: true },
   { prefix: "/launch-qa", internal: true },
   { prefix: "/launch-readiness", internal: true },

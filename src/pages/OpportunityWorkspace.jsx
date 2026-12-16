@@ -6,6 +6,8 @@ import PageShell from '../components/ui/PageShell';
 import SectionCard from '../components/ui/SectionCard';
 import {stages,safeEvidenceUrl,displayValue,draftFrom,opportunityTaskUrl} from '../lib/opportunityWorkflow.js';
 
+import {savedOpportunityProgress,stageGuidance} from '../lib/researchOpportunityJourney.js';
+
 const base='/revenue-pipeline/opportunities';
 const message=e=>e.response?.data?.error||e.message||'Opportunity request failed.';
 const control={width:'100%',minWidth:0,boxSizing:'border-box'};
@@ -69,16 +71,28 @@ export default function OpportunityWorkspace(){
     <Link to="/revenue-pipeline">Back to Revenue Pipeline</Link>
     {error?<div className="vs-banner" role="alert">{error}</div>:null}{notice?<p role="status">{notice}</p>:null}
     {loading||data&&!scopeReady?<p role="status">Loading opportunity information...</p>:data?<div className="vs-stack">
+      <SectionCard title={creating?'Review and create':'Your next actions'} subtitle="Progress below reflects saved information only.">
+        {creating?<p>Review the attached research below. Choose an owner, add a next step and save to create or open the linked opportunity.</p>:<>
+          <ul className="vs-journey-progress">{savedOpportunityProgress(data).map(step=><li key={step.label}>{step.done?'✓':'○'} {step.label}: {step.done?'Recorded':'Not recorded'}</li>)}</ul>
+          <p><strong>Saved stage: {data.opportunity.stage}.</strong> {stageGuidance[data.opportunity.stage]||'Review the opportunity and save your next action.'}</p>
+          <p>Won and Lost record your business outcome; they do not verify research, complete tasks or record payment.</p>
+        </>}
+        <nav aria-label="Opportunity actions" style={{display:'flex',flexWrap:'wrap',gap:16}}>
+          <a href="#opportunity-owner">Owner and stage</a><a href="#opportunity-notes">Notes and next step</a>
+          {!creating?<a href="#opportunity-tasks">Follow-up tasks</a>:null}
+        </nav>
+        {!creating&&dirty?<p role="status">The form has unsaved changes. Save before relying on the progress above.</p>:null}
+      </SectionCard>
       <SectionCard title={creating?'Opportunity setup':'Owner workspace'} subtitle="Your notes, stage and next step stay separate from imported source updates.">
         <form onSubmit={save} style={{display:'grid',gap:14}}>
-          <fieldset disabled={!editable||busy} style={{border:0,padding:0,minWidth:0,display:'grid',gap:14}}>
+          <fieldset id="opportunity-owner" disabled={!editable||busy} style={{border:0,padding:0,minWidth:0,display:'grid',gap:14}}>
             <label>Opportunity title<input style={control} required maxLength={300} value={form.title} onChange={e=>change('title',e.target.value)}/></label>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,220px),1fr))',gap:14}}>
               <label>Stage<select style={control} value={form.stage} onChange={e=>change('stage',e.target.value)}>{stages.map(stage=><option key={stage} value={stage}>{stage}</option>)}</select></label>
               <label>Owner<select style={control} required value={form.owner_user_id} onChange={e=>change('owner_user_id',e.target.value)}><option value="">Select owner</option>{!options.owners.some(o=>String(o.id)===form.owner_user_id)&&form.owner_user_id?<option value={form.owner_user_id}>Previous owner #{form.owner_user_id} (inactive)</option>:null}{options.owners.map(o=><option key={o.id} value={o.id}>{[o.first_name,o.last_name].filter(Boolean).join(' ')||o.email}</option>)}</select></label>
               {creating?<label>Campaign workspace<select style={control} value={form.workspace_id} onChange={e=>change('workspace_id',e.target.value)}><option value="">Firmwide</option>{options.workspaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>:null}
             </div>
-            <label>Next step<input style={control} maxLength={2000} value={form.next_step} onChange={e=>change('next_step',e.target.value)}/></label>
+            <label id="opportunity-notes">Next step<input style={control} maxLength={2000} value={form.next_step} onChange={e=>change('next_step',e.target.value)}/></label>
             <label>Owner notes<textarea style={control} rows={7} maxLength={20000} value={form.notes} onChange={e=>change('notes',e.target.value)}/></label>
             <button type="submit" className="vs-button" disabled={busy}>{busy?'Saving...':creating?'Create or open existing opportunity':'Save owner updates'}</button>
           </fieldset>
@@ -93,7 +107,7 @@ export default function OpportunityWorkspace(){
       <Source source={creating?data:data.current_source} label={creating?'Information to attach':'Latest linked research'}/>
       {!creating?<><details><summary>Last reviewed source copy</summary><Source source={data.opportunity.reviewed_source} label="Last reviewed information"/></details>
         <SectionCard title="Follow-up tasks" subtitle="Tasks stay connected to this opportunity and open in the existing Command Center.">
-          <label>New follow-up task<input style={control} value={taskTitle} onChange={e=>{setTaskTitle(e.target.value);taskRequest.current=null;}} maxLength={500} placeholder={form.next_step||'Enter next action'}/></label>
+          <label id="opportunity-tasks">New follow-up task<input style={control} value={taskTitle} onChange={e=>{setTaskTitle(e.target.value);taskRequest.current=null;}} maxLength={500} placeholder={form.next_step||'Enter next action'}/></label>
           <button type="button" disabled={!editable||busy||dirty||!(taskTitle||form.next_step).trim()} onClick={task}>Create follow-up task</button>
           {!data.tasks.length?<p>No linked tasks yet.</p>:<ul>{data.tasks.map(t=><li key={t.id}>{t.title} · {t.status} · {t.priority} · <Link to={opportunityTaskUrl(t)}>{t.workspace_id?'Open task':'Open Command Center'}</Link></li>)}</ul>}
           {data.tasks_truncated?<p>Showing the latest 100 tasks.</p>:null}

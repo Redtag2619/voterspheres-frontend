@@ -1,5 +1,6 @@
 import {canAccessAdministration} from './lib/adminAccess.js';
 import { Suspense, lazy } from "react";
+const ResearchToOpportunity = lazy(() => import("./pages/ResearchToOpportunity.jsx"));
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import VirtualTour from "./components/VirtualTour.jsx";
@@ -205,6 +206,7 @@ function AppRoutes() {
             <Route path="/app" element={<Navigate to="/executive-workspace" replace />} />
 
             <Route element={<RequirePermission permissions={[PERMISSIONS.VIEW_DASHBOARD]} />}>
+              <Route path="/research-to-opportunity" element={<ResearchToOpportunity />} />
               <Route path="/dashboard" element={<Dashboard />} />
             </Route>
 
