@@ -26,7 +26,7 @@ function Records({rows,label,cycle,imported=false,modeled=false,onInspectVendor,
      <div><strong>Services / description:</strong> {r.services||r.description||'Not reported'}</div>
      <div><strong>Source:</strong> {modeled?'Modeled coverage baseline':r.source||'Not reported'}</div>
      {modeled?<p>Planning coverage only. No reported payment, operating vendor availability or committee relationship is established by this row.</p>:<>
-      <div><strong>{imported?'Reported loaded spend value':'Stored contract / spend value'}:</strong> {r.contract_value??r.fec_contract_value??r.total_amount??r.amount??'Not reported'}{[r.contract_value,r.fec_contract_value,r.total_amount,r.amount].some(v=>v!==null&&v!==undefined)?' USD':''}</div>
+      <div><strong>{imported?'Reported loaded spend value':'Stored contract / spend value'}:</strong> {r.source==='sourced_company_directory'?'Not recorded':r.contract_value??r.fec_contract_value??r.total_amount??r.amount??'Not reported'}{r.source!=='sourced_company_directory'&&[r.contract_value,r.fec_contract_value,r.total_amount,r.amount].some(v=>v!==null&&v!==undefined)?' USD':''}</div>
       <div><strong>Stored transaction count:</strong> {r.transaction_count??r.fec_transaction_count??'Not reported'}</div>
       <div><strong>Committee references:</strong> {committeeReferences(r.committee_clients??r.committee_id)}</div>
       <div><strong>Reported committee count:</strong> {r.committee_count??'Not reported'} (may overlap other vendors)</div>
@@ -36,7 +36,7 @@ function Records({rows,label,cycle,imported=false,modeled=false,onInspectVendor,
       <small>Loaded aggregates may include multiple filings or amendments. This view does not certify unique payments, reconciled spending or candidate relationships.</small>
       {url&&<a href={url} target="_blank" rel="noopener noreferrer" style={{color:'#3b82f6',fontWeight:700,textDecoration:'underline'}}>View FEC filing image</a>}
       {!url&&imported&&<small>No transaction-level filing image is supplied with this aggregate. Open supporting evidence below to search the saved filing records.</small>}
-      <SharedConsultantEvidencePanel kind="vendor" entityName={name} cycle={String(actionCycle||'')} contextKey={String(r.id||r.vendor_id||index)}/>
+      {r.source==='sourced_company_directory'?<p>Company contact profile only; FEC attribution has not been linked.</p>:<SharedConsultantEvidencePanel kind="vendor" entityName={name} cycle={String(actionCycle||'')} contextKey={String(r.id||r.vendor_id||index)}/>}
      </>}
      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
       <VendorOpportunityAction vendor={actionVendor} cycle={actionCycle} />

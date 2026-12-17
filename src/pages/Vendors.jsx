@@ -1,3 +1,4 @@
+import {mergeByVendorName} from '../lib/vendorRecordMerge.js';
 import VendorOpportunityAction from "../components/vendors/VendorOpportunityAction.jsx";
 import {savedVendorTask,vendorTaskHref,revealVendorGraph} from "../lib/vendorCardActions.js";
 import VendorSpendGroupDetails from "../components/vendors/VendorSpendGroupDetails.jsx";
@@ -261,6 +262,7 @@ function performanceLabel(score) {
 }
 
 function sourceLabel(value) {
+  if (value === "sourced_company_directory") return "Sourced company profile - FEC identity not linked";
   if (value === "fec_schedule_b") return "FEC Schedule B";
   if (value === "modeled_baseline") return "Modeled Baseline";
   return value || "Database";
@@ -499,36 +501,6 @@ async function loadFecVendorSpend(params = {}, options = {}) {
   return null;
 }
 
-function mergeByVendorName(primaryRows = [], fecRows = []) {
-  const map = new Map();
-
-  primaryRows.forEach((row) => {
-    const key = String(row.name || row.vendor_name || "").toLowerCase();
-    if (key) map.set(key, {...row, opportunity_record_id: row.id});
-  });
-
-  fecRows.forEach((row) => {
-    const key = String(row.name || row.vendor_name || "").toLowerCase();
-    if (!key) return;
-
-    if (!map.has(key)) {
-      map.set(key, row);
-      return;
-    }
-
-    const existing = map.get(key);
-    map.set(key, {
-      ...row,
-      ...existing,
-      fec_contract_value: row.contract_value,
-      fec_transaction_count: row.transaction_count,
-      committee_clients: existing.committee_clients || row.committee_clients,
-      source: existing.source || row.source,
-    });
-  });
-
-  return [...map.values()];
-}
 
 function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateCommandTask, onInspectVendor }) {
   const name = vendor.name || vendor.vendor_name || "Unnamed Vendor";
@@ -538,7 +510,7 @@ function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateComm
     vendor.services ||
     vendor.capabilities ||
     vendor.description ||
-    "Campaign operations and political services";
+    (vendor.source === "sourced_company_directory" ? "Public business contact profile; see listed website for services." : "Campaign operations and political services");
   const group = normalizeVendorGroup(category, services);
   const isModeled = vendor.source === "modeled_baseline";
 
@@ -553,7 +525,7 @@ function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateComm
         subtitle={`${state} | ${group} | ${category} | ${sourceLabel(vendor.source)}`}
         meta={[
           { label: "Coverage", value: vendor.coverage_area || state || "—" },
-          { label: "Spend / Contract", value: isModeled ? "Modeled" : fmtMoney(vendor.contract_value || vendor.fec_contract_value) },
+          { label: "Spend / Contract", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value) },
           { label: "Transactions", value: isModeled ? "Baseline" : vendor.transaction_count || vendor.fec_transaction_count || "—" },
           { label: "Services", value: services },
         ]}
@@ -824,8 +796,8 @@ function VendorMiniRow({ vendor,cycle }) {
       title={name}
       subtitle={`${group} | ${sourceLabel(vendor.source)}`}
       meta={[
-        { label: "Spend", value: isModeled ? "Modeled" : fmtMoney(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0) },
-        { label: "Transactions", value: isModeled ? "Baseline" : vendor.transaction_count || vendor.fec_transaction_count || 1 },
+        { label: "Spend", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0) },
+        { label: "Transactions", value: isModeled ? "Baseline" : vendor.source === "sourced_company_directory" ? "Not linked" : vendor.transaction_count || vendor.fec_transaction_count || 1 },
         { label: "Committees", value: vendor.committee_count || "—" },
       ]}
       right={<div style={{display:"grid",gap:8}}><Badge tone={isModeled ? "demo" : "info"}>{group}</Badge><VendorOpportunityAction vendor={vendor} cycle={cycle} /></div>}
@@ -2931,7 +2903,7 @@ export default function Vendors() {
 
       <BackToTopButton />
     <VendorOpportunityAction vendor={activeVendor} cycle={activeVendor?.opportunity_cycle || filters.cycle} />
-    <SharedConsultantEvidencePanel kind="vendor" entityName={String(activeVendor?.vendor_name || activeVendor?.name || "")} cycle={String(filters.cycle || "")} contextKey={String(activeVendor?.id || activeVendor?.vendor_id || "")} />
+    {activeVendor?.source === "sourced_company_directory" ? <p>This is a sourced company contact profile. No FEC payee identity or spending relationship has been linked.</p> : <SharedConsultantEvidencePanel kind="vendor" entityName={String(activeVendor?.vendor_name || activeVendor?.name || "")} cycle={String(filters.cycle || "")} contextKey={String(activeVendor?.id || activeVendor?.vendor_id || "")} />}
     </PageShell>
   );
 }
