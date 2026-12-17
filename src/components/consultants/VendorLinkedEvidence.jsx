@@ -1,3 +1,4 @@
+import {vendorFilingLink} from '../../lib/vendorFilingLink.js';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../services/api';
 export default function VendorLinkedEvidence({vendor='',cycle=''}){
@@ -24,11 +25,15 @@ function Evidence({vendor,cycle}){
   {error?<div role="alert">{error} <button type="button" onClick={reload}>Reload evidence</button></div>:null}
   {data?<><p>{rows.length} of {data.total_saved_rows} saved rows shown. These are source observations, not reconciled unique payments.</p>
    {!rows.length?<p>No published spending rows are currently available for this exact vendor name and cycle. The displayed card may be from another source or an older response. Refresh Vendor Network; missing details do not establish zero activity.</p>:null}
-   {rows.map((r,index)=>{const image=String(r.image_number||r.fec_image_number||'');return <article key={index} className="vs-card-muted" style={{padding:12,overflowWrap:'anywhere'}}>
+   {rows.map((r,index)=>{const filing=vendorFilingLink(r);return <article key={index} className="vs-card-muted" style={{padding:12,overflowWrap:'anywhere'}}>
     <strong>{r.payee_name||r.vendor_name}</strong><div>Reported amount: {r.amount??'Not recorded'} USD · Date: {r.disbursement_date||'Not recorded'}</div>
     <div>Committee: {r.committee_name||'Name not recorded'} · {r.committee_id||'ID not recorded'}</div><div>Purpose: {r.purpose||'Not recorded'}</div>
     <div>Transaction ID: {r.transaction_id||'Not retained'} · Cycle: {r.cycle}</div><div>Source: {r.source||'Not recorded'}</div>
-    {/^[0-9]{10,30}$/.test(image)?<a href={'https://docquery.fec.gov/cgi-bin/fecimg/?'+image} target="_blank" rel="noopener noreferrer">Open original FEC filing image</a>:<small>An original filing-image reference was not retained with this saved row.</small>}
+    {filing?<div style={{marginTop:12,padding:12,border:'2px solid #ff9636',borderRadius:10,background:'#172033'}}>
+     <a href={filing.url} target="_blank" rel="noopener noreferrer" aria-label={`Open original FEC filing image for ${r.payee_name||r.vendor_name}, ${r.disbursement_date||'date not recorded'}`} style={{display:'inline-flex',alignItems:'center',padding:'12px 18px',borderRadius:8,background:'#ff9636',color:'#101827',fontWeight:800,textDecoration:'underline',textUnderlineOffset:3}}>Open original FEC filing image ↗</a>
+     <small style={{display:'block',marginTop:8,color:'#f8fafc',overflowWrap:'anywhere'}}>FEC image reference: {filing.number} · Opens in a new tab</small>
+    </div>:<small>{r.filing_image_status==='conflicting_references'?'Conflicting saved filing-image references require review.':'An original filing-image reference was not retained or could not be matched to this saved row.'}</small>}
+
    </article>;})}
    {data.has_more?<button type="button" disabled={loading||Boolean(error)} onClick={()=>setCursor(data.next_cursor)}>Load more supporting records</button>:null}
    <small>{data.note}</small><button type="button" disabled={loading} onClick={reload}>Reload evidence</button>
