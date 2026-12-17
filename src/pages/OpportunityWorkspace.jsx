@@ -1,3 +1,4 @@
+import VendorContactLinks from '../components/vendors/VendorContactLinks.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {api} from '../services/api';
@@ -16,6 +17,7 @@ const control={width:'100%',minWidth:0,boxSizing:'border-box'};
 function Source({source,label}) {
   if(!source)return <p>Source information unavailable. The last reviewed copy is retained below.</p>;
   return <SectionCard title={label} subtitle={source.name}>
+    {['vendor','vendor_payee','consultant','directory'].includes(source.reference.kind)?<VendorContactLinks vendor={source.fields}/>:null}
     <p>{source.reference.kind} · Record {source.reference.key}</p>
     <div style={{display:'flex',gap:14,flexWrap:'wrap'}}>{(source.links||[]).map(link=>safeEvidenceUrl(link.url)?<a key={link.url} href={safeEvidenceUrl(link.url)} style={{color:'#3b82f6',fontWeight:700,textDecoration:'underline'}} target={link.url.startsWith('/')?undefined:'_blank'} rel="noreferrer">{link.label}</a>:null)}</div>
     <details><summary>Contact, campaign and source information</summary><dl>{Object.entries(source.fields||{}).map(([field,value])=><div key={field} style={{marginTop:10,overflowWrap:'anywhere'}}><dt style={{fontWeight:700}}>{field.replaceAll('_',' ')}</dt><dd style={{marginLeft:0,whiteSpace:'pre-wrap'}}>{displayValue(value)}</dd></div>)}</dl></details>
