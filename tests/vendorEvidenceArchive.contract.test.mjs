@@ -10,7 +10,8 @@ test('selected name and cycle stay explicit; long names are not silently truncat
 });
 test('vendor and consultant panels use existing archive while snapshot stays separate',()=>{
  assert.match(panel,/\['vendor','consultant'\]\.includes\(kind\)/);
- assert.match(panel,/<VendorLedgerPanel initialName=\{props.entityName\} initialCycle=\{props.cycle\} embedded/);
+ assert.match(panel,/<VendorLinkedEvidence vendor=\{props.entityName\} cycle=\{props.cycle\}/);
+ assert.match(panel,/<VendorLedgerPanel initialName=\{name\} initialCycle=\{cycle\} embedded/);
  assert.match(panel,/Additional consultant-directory snapshot/);
  assert.match(panel,/const key=JSON.stringify\(\[kind,entityName,committeeId,String\(cycle\),contextKey\]\)/);
 });

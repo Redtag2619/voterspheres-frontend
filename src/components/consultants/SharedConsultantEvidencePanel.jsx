@@ -1,3 +1,4 @@
+import VendorLinkedEvidence from './VendorLinkedEvidence.jsx';
 import VendorLedgerPanel from './VendorLedgerPanel.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../services/api';
@@ -12,7 +13,8 @@ function VendorEvidenceWindow(props){
   <button type="button" className="vs-button vs-button-secondary" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{open?'Close':'Open'} supporting vendor evidence</button>
   {open&&<div style={{display:'grid',gap:12,marginTop:12}}>
    <p>Search saved FEC vendor transactions for {props.entityName||'a reported payee'}. Name matches are supporting research, not verified company identities or consultant relationships.</p>
-   <VendorLedgerPanel initialName={props.entityName} initialCycle={props.cycle} embedded />
+   <VendorLinkedEvidence vendor={props.entityName} cycle={props.cycle}/>
+   <AdditionalArchive name={props.entityName} cycle={props.cycle}/>
    <details><summary>Additional consultant-directory snapshot</summary><p>This separate, limited snapshot may not include this vendor, even when the archive above has records.</p><EvidenceWindow {...props}/></details>
   </div>}
  </section>;
@@ -58,3 +60,5 @@ function EvidenceWindow({kind,entityName,committeeId,cycle}){
   </div>}
  </section>;
 }
+
+function AdditionalArchive({name,cycle}){const [open,setOpen]=useState(false);return <details onToggle={event=>setOpen(event.currentTarget.open)}><summary>Search additional retained national archive records</summary>{open?<VendorLedgerPanel initialName={name} initialCycle={cycle} embedded/>:null}</details>;}
