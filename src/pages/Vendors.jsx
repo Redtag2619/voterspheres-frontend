@@ -1,3 +1,4 @@
+import SourcedVendorProfiles from '../components/vendors/SourcedVendorProfiles.jsx';
 import {mergeByVendorName} from '../lib/vendorRecordMerge.js';
 import VendorOpportunityAction from "../components/vendors/VendorOpportunityAction.jsx";
 import {savedVendorTask,vendorTaskHref,revealVendorGraph} from "../lib/vendorCardActions.js";
@@ -2112,6 +2113,8 @@ export default function Vendors() {
           }
         }
       `}</style>
+
+      <SourcedVendorProfiles />
 
       <div className="vendors-exec-stack">
         <VendorExecutiveHeader
