@@ -1,9 +1,21 @@
+import VendorLedgerPanel from './VendorLedgerPanel.jsx';
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../services/api';
 import {evidenceResponse,filingImageLink,initialEvidenceScope} from '../../lib/sharedConsultantEvidence.js';
 export default function SharedConsultantEvidencePanel({kind='browse',entityName='',committeeId='',cycle='',contextKey=''}){
  const key=JSON.stringify([kind,entityName,committeeId,String(cycle),contextKey]);
- return <EvidenceWindow key={key} {...{kind,entityName,committeeId,cycle}}/>;
+ return ['vendor','consultant'].includes(kind) ? <VendorEvidenceWindow key={key} {...{kind,entityName,committeeId,cycle}}/> : <EvidenceWindow key={key} {...{kind,entityName,committeeId,cycle}}/>;
+}
+function VendorEvidenceWindow(props){
+ const [open,setOpen]=useState(false);
+ return <section className="vs-card-muted" style={{padding:16,marginTop:16,minWidth:0}}>
+  <button type="button" className="vs-button vs-button-secondary" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{open?'Close':'Open'} supporting vendor evidence</button>
+  {open&&<div style={{display:'grid',gap:12,marginTop:12}}>
+   <p>Search saved FEC vendor transactions for {props.entityName||'a reported payee'}. Name matches are supporting research, not verified company identities or consultant relationships.</p>
+   <VendorLedgerPanel initialName={props.entityName} initialCycle={props.cycle} embedded />
+   <details><summary>Additional consultant-directory snapshot</summary><p>This separate, limited snapshot may not include this vendor, even when the archive above has records.</p><EvidenceWindow {...props}/></details>
+  </div>}
+ </section>;
 }
 function EvidenceWindow({kind,entityName,committeeId,cycle}){
  const [open,setOpen]=useState(false),[scope,setScope]=useState(()=>initialEvidenceScope({kind,entityName,committeeId,cycle})),[draft,setDraft]=useState(scope),[directory,setDirectory]=useState([]),[data,setData]=useState(null),[page,setPage]=useState(1),[revision,setRevision]=useState(0),[loading,setLoading]=useState(false),[error,setError]=useState('');const epoch=useRef(0);
