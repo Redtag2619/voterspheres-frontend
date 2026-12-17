@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import api from '../../services/api';
+import {api} from '../../services/api';
 import {loadSourcedVendorProfiles} from '../../lib/sourcedVendorProfiles.js';
 import VendorOpportunityAction from './VendorOpportunityAction.jsx';
 export default function SourcedVendorProfiles(){
