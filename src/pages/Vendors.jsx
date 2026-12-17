@@ -262,8 +262,8 @@ function performanceLabel(score) {
   return "Risk";
 }
 
-function sourceLabel(value) {
-  if (value === "sourced_company_directory") return "Sourced company profile - FEC identity not linked";
+function sourceLabel(value, category) {
+  if (value === "sourced_company_directory") return category === "Political organization" ? "Sourced political organization - payee identity not linked" : "Sourced contact profile - payee identity not linked";
   if (value === "fec_schedule_b") return "FEC Schedule B";
   if (value === "modeled_baseline") return "Modeled Baseline";
   return value || "Database";
@@ -523,7 +523,7 @@ function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateComm
     >
       <ResponsiveRow
         title={name}
-        subtitle={`${state} | ${group} | ${category} | ${sourceLabel(vendor.source)}`}
+        subtitle={`${state} | ${group} | ${category} | ${sourceLabel(vendor.source, vendor.category)}`}
         meta={[
           { label: "Coverage", value: vendor.coverage_area || state || "—" },
           { label: "Spend / Contract", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value) },
@@ -795,7 +795,7 @@ function VendorMiniRow({ vendor,cycle }) {
   return (
     <ResponsiveRow
       title={name}
-      subtitle={`${group} | ${sourceLabel(vendor.source)}`}
+      subtitle={`${group} | ${sourceLabel(vendor.source, vendor.category)}`}
       meta={[
         { label: "Spend", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0) },
         { label: "Transactions", value: isModeled ? "Baseline" : vendor.source === "sourced_company_directory" ? "Not linked" : vendor.transaction_count || vendor.fec_transaction_count || 1 },
