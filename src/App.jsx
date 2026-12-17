@@ -201,6 +201,9 @@ function AppRoutes() {
           <Route path="/signup" element={<Signup />} />
         </Route>
 
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfService />} />
+
         <Route element={<RequireAuth />}>
           <Route element={<ShellLayout />}>
             <Route path="/app" element={<Navigate to="/executive-workspace" replace />} />
@@ -343,8 +346,6 @@ function AppRoutes() {
               <Route path="/campaign-copilot" element={<Navigate to="/campaign-operations-studio"replace />} />
               <Route path="/campaign-operations-studio" element={<CampaignOperationsStudioAI />} />
               <Route path="/political-intelligence-fabric" element={<PoliticalIntelligenceFabric />} />
-              <Route path="/privacy" element={<PrivacyPolicy />} />
-              <Route path="/terms" element={<TermsOfService />} />
               <Route path="/executive-polling-intelligence" element={<ExecutivePollingIntelligence />} />
               <Route path="/campaign-crm" element={<CampaignWorkspaceCRM />} />
             </Route>
