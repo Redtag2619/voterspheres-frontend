@@ -6,6 +6,12 @@ export function directoryProfileType(row){
  if(!metadata||typeof metadata!=='object'||Array.isArray(metadata))return review;
  const canonical=metadata.directory_profile;
  if(typeof canonical!=='string'||row.external_id!=null&&canonical!==row.external_id)return review;
+ if(metadata.entity_type==='website_identified_organization'){
+  try{const u=new URL(row.website),src=new URL(metadata.identity_source_url);const host=u=>u.hostname.toLowerCase().replace(/^www\./,'');
+   if(!['http:','https:'].includes(u.protocol)||!['http:','https:'].includes(src.protocol)||u.username||u.password||src.username||src.password||host(u)!==host(src)||canonical!==`directory:organization:${host(u)}`||metadata.identity_basis!=='official_organization_website'||metadata.identity_source_url!==metadata.source_url||metadata.committee_id||row.category!=='Political organization')return review;
+   return {type:'website_identified_organization',label:'Political organization · website identified',committeeId:null,registrationUrl:null};
+  }catch{return review;}
+ }
  if(metadata.entity_type==='political_committee'){
   const id=metadata.committee_id;
   if(typeof id!=='string'||!/^C\d{8}$/.test(id)||metadata.identity_source_url!==`https://www.fec.gov/data/committee/${id}/`||canonical!==`directory:fec:${id}`||row.category!=='Political organization')return review;
