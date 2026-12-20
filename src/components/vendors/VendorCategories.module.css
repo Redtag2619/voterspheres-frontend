@@ -1,0 +1,19 @@
+.panel {background:#101b2e;color:#e8eef8;border:1px solid #415677;border-top:3px solid #ff9636;border-radius:14px;padding:clamp(12px,2vw,22px);margin:16px 0;scroll-margin-top:130px}
+.header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.header h2,.card h3 {margin:0;color:#fff}
+.controls {display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.controls label {display:grid;gap:7px;font-size:14px;font-weight:600;flex:1 1 300px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.controls label+label {flex-grow:2}
+.controls input,.controls select {width:100%;min-width:0;min-height:44px;box-sizing:border-box;background:#0b1425;color:#fff;border:1px solid #62789a;border-radius:8px;padding:9px;font:inherit;font-weight:400}
+.controls select option {background:#101b2e;color:white}
+.panel :focus-visible {outline:2px solid #ffb268;outline-offset:3px}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-bottom:14px}
+.card {padding:16px;min-width:0;overflow-wrap:anywhere;border:1px solid #405677;background:#14233a;border-radius:10px}
+.card h3 {margin:10px 0;font-size:18px}
+.card a {color:#ffbd80;text-decoration:underline}
+.tag {display:inline-block;font-weight:650;font-size:13px;line-height:1.5;color:#b7ceff}
+.tag[data-kind="mail"] {color:#ffb268}
+.tag[data-kind="consultants"] {color:#77e1cf}
+.tag[data-kind="organizations"] {color:#d6bdff}
+.tag[data-kind="review"] {color:#ffe38a}
+.note {color:#c2cee0;font-size:13px;margin:16px 0 0}
