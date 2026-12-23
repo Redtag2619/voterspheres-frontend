@@ -750,5 +750,13 @@ export const businessCategories = Object.freeze({
   "directory:web:vancorejones.com": "consultants",
   "directory:web:field-first.com": "consultants",
   "directory:web:benchmark-strategies.com": "consultants",
-  "directory:web:spm-strategy.com": "consultants"
+  "directory:web:spm-strategy.com": "consultants",
+  "directory:web:princetonstrategies.com": "consultants",
+  "directory:web:sapphirestrategies.org": "consultants",
+  "directory:web:onebootstrategies.com": "consultants",
+  "directory:web:txpublicaffairs.com": "consultants",
+  "directory:web:jtdstrategies.com": "consultants",
+  "directory:web:taylorpublicaffairs.com": "consultants",
+  "directory:web:valcourllc.com": "consultants",
+  "directory:web:schrayer.com": "consultants"
 });
