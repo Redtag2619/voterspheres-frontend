@@ -734,5 +734,13 @@ export const businessCategories = Object.freeze({
   "directory:web:resultrefinery.com": "consultants",
   "directory:web:eleanorjoseph.com": "consultants",
   "directory:web:brightonstrategy.com": "consultants",
-  "directory:web:rosettastonecommunications.com": "consultants"
+  "directory:web:rosettastonecommunications.com": "consultants",
+  "directory:web:paladincg.com": "consultants",
+  "directory:web:birchoo.com": "consultants",
+  "directory:web:friends-everywhere.com": "consultants",
+  "directory:web:golnikstrategies.com": "consultants",
+  "directory:web:littlegiantconsulting.com": "consultants",
+  "directory:web:robin-associates.com": "consultants",
+  "directory:web:gilmorestrategy.com": "consultants",
+  "directory:web:guidepostsp.com": "consultants"
 });
