@@ -742,5 +742,13 @@ export const businessCategories = Object.freeze({
   "directory:web:littlegiantconsulting.com": "consultants",
   "directory:web:robin-associates.com": "consultants",
   "directory:web:gilmorestrategy.com": "consultants",
-  "directory:web:guidepostsp.com": "consultants"
+  "directory:web:guidepostsp.com": "consultants",
+  "directory:web:campaignfinancial.com": "consultants",
+  "directory:web:riceconsultingllc.com": "consultants",
+  "directory:web:nxstrategy.com": "consultants",
+  "directory:web:pickmosaic.com": "consultants",
+  "directory:web:vancorejones.com": "consultants",
+  "directory:web:field-first.com": "consultants",
+  "directory:web:benchmark-strategies.com": "consultants",
+  "directory:web:spm-strategy.com": "consultants"
 });
