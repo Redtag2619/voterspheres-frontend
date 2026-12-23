@@ -726,5 +726,13 @@ export const businessCategories = Object.freeze({
   "directory:web:zenithstr.com": "consultants",
   "directory:web:zeroweeksolutions.com": "consultants",
   "directory:web:zippityprint.com": "mail",
-  "directory:web:zpress.com": "mail"
+  "directory:web:zpress.com": "mail",
+  "directory:web:qeften.org": "consultants",
+  "directory:web:southcliffstrategies.com": "consultants",
+  "directory:web:commonwealthalliances.com": "consultants",
+  "directory:web:govstrategies.com": "consultants",
+  "directory:web:resultrefinery.com": "consultants",
+  "directory:web:eleanorjoseph.com": "consultants",
+  "directory:web:brightonstrategy.com": "consultants",
+  "directory:web:rosettastonecommunications.com": "consultants"
 });
