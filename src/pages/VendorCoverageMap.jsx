@@ -1,3 +1,6 @@
+import {readSpendPayload, spendStatus, spendMoney, spendGroupMetric, observedStateIndex, stateEvidence} from "../lib/vendorSpendMetrics.js";
+import {savedVendorTask} from "../lib/vendorCardActions.js";
+import {normalizeSpendGroup as normalizeVendorGroup} from "../lib/vendorSpendGroups.js";
 import {useElectionCycle} from "../lib/useElectionCycle.js";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
 import { useEffect, useMemo, useState } from "react";
@@ -46,78 +49,30 @@ const STATE_CENTROIDS = {
   VA: [-78.7, 37.5], WA: [-120.7, 47.4], WV: [-80.6, 38.6], WI: [-89.6, 44.6], WY: [-107.6, 43.0], DC: [-77.0, 38.9],
 };
 
-function fmtMoney(value) { return `$${Number(value || 0).toLocaleString()}`; }
-function fmtMoneyShort(value) {
-  const amount = Number(value || 0);
-  if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
-  if (amount >= 1000) return `$${Math.round(amount / 1000)}K`;
-  return fmtMoney(amount);
-}
-function normalizeList(data, keys = []) {
-  if (Array.isArray(data)) return data;
-  for (const key of keys) if (Array.isArray(data?.[key])) return data[key];
-  return data?.results || data?.vendors || data?.rows || [];
-}
+function fmtMoneyShort(value) { return spendMoney(value); }
 function normalizeState(value = "") {
   const raw = String(value || "").trim();
   const upper = raw.toUpperCase();
   if (STATE_ABBR_TO_NAME[upper]) return upper;
   return STATE_NAME_TO_ABBR[raw] || upper;
 }
-function normalizeVendorGroup(category = "", services = "") {
-  const value = `${category} ${services}`.toLowerCase();
-  if (/(mail|print|postage|postcard|letter|mailer)/.test(value)) return "Mail";
-  if (/(digital|data|software|text|sms|email|crm|website)/.test(value)) return "Digital";
-  if (/(media|advertising|tv|radio|broadcast|ad buy|placement)/.test(value)) return "Media";
-  if (/(compliance|legal|treasurer|accounting|finance)/.test(value)) return "Compliance";
-  if (/(consult|strategy|poll|survey|research|field|canvass)/.test(value)) return "Consulting";
-  if (/(event|venue|travel|lodging|hotel|catering)/.test(value)) return "Events";
-  return "Consulting";
-}
-function coverageStatus(score = 0) {
-  const value = Number(score || 0);
-  if (value >= 76) return { label: "Covered", tone: "active", fill: "#166534", stroke: "#86efac" };
-  if (value >= 45) return { label: "Thin", tone: "demo", fill: "#92400e", stroke: "#fbbf24" };
-  if (value > 0) return { label: "Gap", tone: "danger", fill: "#7f1d1d", stroke: "#fca5a5" };
-  return { label: "No Data", tone: "default", fill: "#111827", stroke: "#374151" };
-}
-async function loadFecVendorSpend(params = {}) {
-  if (typeof api.vendorFecSpend === "function") return api.vendorFecSpend(params);
-  if (typeof api.get === "function") {
-    const response = await api.get("/vendor-fec/spend", { params, timeout: 10000 });
-    return response?.data || response;
-  }
+function coverageStatus() { return stateEvidence(null).status; }
+async function loadFecVendorSpend(params = {}, options = {}) {
+  if (typeof api.vendorFecSpend === "function") return api.vendorFecSpend(params, options);
+  if (typeof api.get === "function") return api.get("/vendor-fec/spend", { params, timeout: 10000, signal:options.signal });
   return null;
 }
-function calculateCoverageScore(stateVendors = []) {
-  if (!stateVendors.length) return 0;
-  const vendorCount = new Set(stateVendors.map((v) => v.vendor_name || v.name).filter(Boolean)).size;
-  const categoryCount = new Set(stateVendors.map((v) => normalizeVendorGroup(v.category, v.services))).size;
-  const totalSpend = stateVendors.reduce((sum, v) => sum + Number(v.contract_value || v.amount || 0), 0);
-  const transactionCount = stateVendors.reduce((sum, v) => sum + Number(v.transaction_count || 1), 0);
-  return Math.min(100, Math.min(38, vendorCount * 6) + Math.min(32, categoryCount * 6) + Math.min(20, Math.round(totalSpend / 50000)) + Math.min(10, transactionCount));
-}
-function buildStateCoverage(vendors = [], group = "All") {
-  const stateMap = new Map();
-  Object.entries(STATE_ABBR_TO_NAME).forEach(([abbr, name]) => {
-    stateMap.set(abbr, { state: abbr, state_name: name, vendors: [], vendor_count: 0, categories: [], total_spend: 0, transaction_count: 0, coverage_score: 0, status: coverageStatus(0) });
-  });
-  vendors.forEach((vendor) => {
-    const state = normalizeState(vendor.state || vendor.primary_state || vendor.payee_state);
-    if (!state || !stateMap.has(state)) return;
-    const vendorGroup = normalizeVendorGroup(vendor.category, vendor.services);
-    if (group !== "All" && vendorGroup !== group) return;
-    stateMap.get(state).vendors.push({ ...vendor, vendor_group: vendorGroup });
-  });
-  stateMap.forEach((item) => {
-    item.vendor_count = new Set(item.vendors.map((v) => v.vendor_name || v.name).filter(Boolean)).size;
-    item.categories = [...new Set(item.vendors.map((v) => v.vendor_group).filter(Boolean))];
-    item.total_spend = item.vendors.reduce((sum, v) => sum + Number(v.contract_value || v.amount || 0), 0);
-    item.transaction_count = item.vendors.reduce((sum, v) => sum + Number(v.transaction_count || 1), 0);
-    item.coverage_score = calculateCoverageScore(item.vendors);
-    item.status = coverageStatus(item.coverage_score);
-  });
-  return [...stateMap.values()].sort((a, b) => b.coverage_score - a.coverage_score || b.total_spend - a.total_spend);
+function buildStateCoverage(data, vendors = [], group = "All") {
+  const index = observedStateIndex(data,STATE_ABBR_TO_NAME,normalizeState);
+  return Object.entries(STATE_ABBR_TO_NAME).map(([state,state_name])=>{
+    const row = index.get(state);
+    const loaded = vendors.filter(v=>normalizeState(v.state)===state &&
+      (group==="All" || normalizeVendorGroup(v.category,v.services || v.description)===group));
+    return {state,state_name,vendors:loaded,vendor_count:row?.vendor_count ?? null,
+      categories:[...new Set(loaded.map(v=>normalizeVendorGroup(v.category,v.services || v.description)))],
+      total_spend:row?.total_amount ?? null,transaction_count:row?.transaction_count ?? null,
+      ...stateEvidence(row,index.has(state)&&!row)};
+  }).sort((a,b)=>(b.coverage_score ?? -1)-(a.coverage_score ?? -1));
 }
 function VendorMiniRow({ vendor }) {
   const name = vendor.vendor_name || vendor.name || "Unnamed Vendor";
@@ -127,8 +82,8 @@ function VendorMiniRow({ vendor }) {
       title={name}
       subtitle={`${group} | ${vendor.category || "Campaign Operations"}`}
       meta={[
-        { label: "Spend", value: fmtMoneyShort(vendor.contract_value || vendor.amount || 0) },
-        { label: "Transactions", value: vendor.transaction_count || 1 },
+        { label: "Payee spend (all its states)", value: fmtMoneyShort(vendor.contract_value ?? vendor.amount) },
+        { label: "Transactions", value: vendor.transaction_count ?? "—" },
         { label: "Committees", value: vendor.committee_count || "â€”" },
       ]}
       right={<Badge tone="info">{group}</Badge>}
@@ -140,11 +95,11 @@ function StateCoverageRow({ state, onOpenCommandCenter, onOpenStateOps, onOpenEx
     <div className="vs-vendor-coverage-row">
       <ResponsiveRow
         title={`${state.state} - ${state.state_name}`}
-        subtitle={`${state.status.label} | ${state.vendor_count} vendors | ${state.categories.length} service groups`}
+        subtitle={`${state.status.label} | ${state.vendor_count ?? "—"} FEC payee groups | ${state.categories.length} loaded service groups`}
         meta={[
-          { label: "Coverage", value: `${state.coverage_score}/100` },
+          { label: "Evidence index", value: state.coverage_score == null ? "—" : `${state.coverage_score}/100` },
           { label: "Spend", value: fmtMoneyShort(state.total_spend) },
-          { label: "Transactions", value: state.transaction_count },
+          { label: "Transactions", value: state.transaction_count ?? "—" },
           { label: "Categories", value: state.categories.join(", ") || "No coverage" },
         ]}
         right={<Badge tone={state.status.tone}>{state.status.label}</Badge>}
@@ -157,13 +112,12 @@ function StateCoverageRow({ state, onOpenCommandCenter, onOpenStateOps, onOpenEx
     </div>
   );
 }
-function GroupCard({ group, vendors = [], selected, onSelect }) {
-  const spend = vendors.reduce((sum, v) => sum + Number(v.contract_value || v.amount || 0), 0);
-  const stateCount = new Set(vendors.map((v) => normalizeState(v.state || v.primary_state)).filter(Boolean)).size;
+function GroupCard({ group, vendors = [], ready, summary, selected, onSelect }) {
+  const metric = group === "All" ? {count:summary?.total_vendors,spend:summary?.total_spend} : spendGroupMetric(vendors,ready);
   return (
     <button type="button" className={`vs-group-card ${selected ? "is-selected" : ""}`} onClick={() => onSelect(group)}>
-      <div><div className="vs-group-title">{group}</div><div className="vs-group-subtitle">{vendors.length} vendors | {stateCount} states</div></div>
-      <div className="vs-group-spend">{fmtMoneyShort(spend)}</div>
+      <div><div className="vs-group-title">{group}</div><div className="vs-group-subtitle">{metric.count ?? "—"} {group==="All"?"matching payee groups":"loaded payee groups"}</div></div>
+      <div className="vs-group-spend">{fmtMoneyShort(metric.spend)}</div><small>{group==="All"?"Full matching imports":"Loaded-row subtotal only"}</small>
       <Badge tone={vendors.length ? "active" : "default"}>{selected ? "Active View" : "Open"}</Badge>
     </button>
   );
@@ -174,19 +128,19 @@ function MapTooltip({ tooltip }) {
   return (
     <div className="vs-vendor-map-tooltip" style={{ left: tooltip.x + 14, top: tooltip.y + 14 }}>
       <div className="vs-tooltip-title">{state.state} - {state.state_name}</div>
-      <div className="vs-tooltip-copy">{state.status.label} coverage | {state.coverage_score}/100</div>
-      <div className="vs-tooltip-grid"><span>Vendors</span><strong>{state.vendor_count}</strong><span>Spend</span><strong>{fmtMoneyShort(state.total_spend)}</strong><span>Categories</span><strong>{state.categories.length}</strong></div>
+      <div className="vs-tooltip-copy">{state.status.label} · {state.coverage_score == null ? "—" : `${state.coverage_score}/100 evidence index`}</div>
+      <div className="vs-tooltip-grid"><span>FEC payee groups</span><strong>{state.vendor_count ?? "—"}</strong><span>Spend</span><strong>{fmtMoneyShort(state.total_spend)}</strong><span>Loaded detail groups</span><strong>{state.categories.length}</strong></div>
     </div>
   );
 }
 
 export default function VendorCoverageMap() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [fecRows, setFecRows] = useState([]);
-  const [vendorRows, setVendorRows] = useState([]);
-  const [error, setError] = useState("");
+  const [result,setResult] = useState(null);
   const [cycle, setCycle] = useElectionCycle("VendorCoverageMap");
+  const current = result?.cycle === String(cycle) ? result : null;
+  const fecData = current?.data ?? null, loading = !current, error = current?.error || "";
+  const fecRows = useMemo(()=>fecData?.results || [],[fecData]);
   const [selectedGroup, setSelectedGroup] = useState("All");
   const [selectedState, setSelectedState] = useState("PA");
   const [creating, setCreating] = useState(false);
@@ -195,46 +149,21 @@ export default function VendorCoverageMap() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    setResult(null);
+    setTooltip({visible:false,x:0,y:0,state:null});
     async function loadCoverage() {
-      setFecRows([]);
       try {
-        setLoading(true);
-        setError("");
-        const [fecResult, vendorResult] = await Promise.allSettled([
-          loadFecVendorSpend({ cycle, limit: 250, live: 1 }),
-          typeof api.vendors === "function" ? api.vendors({ limit: 250 }) : Promise.resolve([]),
-        ]);
-        if (!active) return;
-        if (fecResult.status === "rejected") setError(fecResult.reason?.response?.data?.error || "FEC coverage could not be loaded for the selected cycle.");
-        setFecRows(fecResult.status === "fulfilled" ? normalizeList(fecResult.value, ["results", "vendors", "rows"]) : []);
-        setVendorRows(vendorResult.status === "fulfilled" ? normalizeList(vendorResult.value, ["results", "vendors", "rows"]) : []);
-      } catch (err) {
-        if (!active) return;
-        setError(err?.response?.data?.error || err?.message || "Failed to load vendor coverage map.");
-        setFecRows([]);
-        setVendorRows([]);
-      } finally {
-        if (active) setLoading(false);
+        const data = await loadFecVendorSpend({cycle,limit:250,live:1},{signal:controller.signal});
+        if(active) setResult({cycle:String(cycle),data:readSpendPayload(data,cycle)});
+      } catch(err) {
+        if(active) setResult({cycle:String(cycle),error:err?.response?.data?.error || err?.message || "FEC coverage unavailable."});
       }
     }
     loadCoverage();
-    return () => { active = false; };
-  }, [cycle]);
-
-  const allVendors = useMemo(() => {
-    const map = new Map();
-    vendorRows.forEach((v) => { const key = String(v.vendor_name || v.name || "").toLowerCase(); if (key) map.set(key, v); });
-    fecRows.forEach((v) => {
-      const key = String(v.vendor_name || v.name || "").toLowerCase();
-      if (!key) return;
-      if (!map.has(key)) map.set(key, v);
-      else {
-        const existing = map.get(key);
-        map.set(key, { ...v, ...existing, contract_value: existing.contract_value || v.contract_value, transaction_count: existing.transaction_count || v.transaction_count, committee_clients: existing.committee_clients || v.committee_clients });
-      }
-    });
-    return [...map.values()];
-  }, [fecRows, vendorRows]);
+    return ()=>{active=false;controller.abort();};
+  },[cycle]);
+  const allVendors = fecRows;
 
   const groupedVendorRows = useMemo(() => {
     const grouped = {};
@@ -248,19 +177,21 @@ export default function VendorCoverageMap() {
     return grouped;
   }, [allVendors]);
 
-  const stateCoverage = useMemo(() => buildStateCoverage(allVendors, selectedGroup), [allVendors, selectedGroup]);
+  const stateCoverage = useMemo(() => buildStateCoverage(fecData, allVendors, selectedGroup), [fecData, allVendors, selectedGroup]);
   const stateCoverageByAbbr = useMemo(() => Object.fromEntries(stateCoverage.map((state) => [state.state, state])), [stateCoverage]);
   const selectedStateCoverage = useMemo(() => stateCoverage.find((state) => state.state === selectedState) || stateCoverage[0] || null, [stateCoverage, selectedState]);
-  const gapStates = useMemo(() => stateCoverage.filter((state) => state.coverage_score > 0 && state.coverage_score < 45).slice(0, 12), [stateCoverage]);
-  const thinStates = useMemo(() => stateCoverage.filter((state) => state.coverage_score >= 45 && state.coverage_score < 76).slice(0, 12), [stateCoverage]);
-  const coveredStates = useMemo(() => stateCoverage.filter((state) => state.coverage_score >= 76), [stateCoverage]);
-  const totalSpend = allVendors.reduce((sum, vendor) => sum + Number(vendor.contract_value || vendor.amount || 0), 0);
+  const gapStates = useMemo(() => stateCoverage.filter((state) => state.status.label === "Low evidence").slice(0, 12), [stateCoverage]);
+  const thinStates = useMemo(() => stateCoverage.filter((state) => state.status.label === "Limited evidence").slice(0, 12), [stateCoverage]);
+  const coveredStates = useMemo(() => stateCoverage.filter((state) => state.status.label === "Reported evidence"), [stateCoverage]);
+  const totalSpend = fecData?.summary.total_spend;
+  const geographicGroups = fecData?.summary.states_covered;
+  const fecTotal = fecData?.summary.total_vendors;
 
   function showTooltip(event, state) { setTooltip({ visible: true, x: event.clientX, y: event.clientY, state }); }
   function hideTooltip() { setTooltip((prev) => ({ ...prev, visible: false })); }
   function openCommandCenter(state = selectedStateCoverage) {
     if (!state) return;
-    const params = new URLSearchParams({ state: state.state, source: "vendor-coverage-map", coverage: state.status.label, score: String(state.coverage_score), group: selectedGroup });
+    const params = new URLSearchParams({ state: state.state, source: "vendor-coverage-map", coverage: state.status.label, score: state.coverage_score == null ? "" : String(state.coverage_score), group: selectedGroup });
     navigate(`/command-center?${params.toString()}`);
   }
   function openStateOperations(state = selectedStateCoverage) {
@@ -276,19 +207,21 @@ export default function VendorCoverageMap() {
     try {
       setCreating(true);
       setTaskMessage(`Creating Command Center task for ${state.state} vendor coverage...`);
-      if (typeof api.createTask === "function") {
-        await api.createTask({
+      if (typeof api.createTask !== "function") throw new Error("Task creation unavailable.");
+      {
+        const response = await api.createTask({
           title: `${state.state} ${selectedGroup} vendor coverage review`,
-          description: `${state.state_name} has ${state.status.label.toLowerCase()} vendor coverage for ${selectedGroup}. Coverage score: ${state.coverage_score}/100. Vendors: ${state.vendor_count}. Categories: ${state.categories.join(", ") || "none"}.`,
+          description: `Review ${state.state_name}: ${state.status.label}; imported geographic aggregate (all service groups): ${state.vendor_count ?? "not observed"} payee groups. Verify supplier availability separately.`,
           source: "vendor_coverage_map",
           state: state.state,
           office: "Statewide",
-          priority: state.coverage_score < 45 ? "high" : "medium",
+          priority: state.status.label === "Low evidence" ? "high" : "medium",
           status: "open",
           assigned_to: "Operations",
-          due_label: state.coverage_score < 45 ? "Today" : "This Week",
-          metadata: { vendor_coverage_state: state, vendor_group: selectedGroup },
+          due_label: state.status.label === "Low evidence" ? "Today" : "This Week",
+          metadata: { vendor_coverage_state: state.state, vendor_group: selectedGroup, evidence_scope:"matching_imported_geographic_groups" },
         });
+        savedVendorTask(response);
       }
       setTaskMessage(`Command Center task created for ${state.state} vendor coverage.`);
     } catch (err) {
@@ -304,9 +237,9 @@ export default function VendorCoverageMap() {
       title="National Vendor Coverage Command"
       description="Connect Vendor Network, State Operations, Executive Operations, and Command Center into one operational coverage workflow."
       tickerItems={[
-        { label: "Vendors", value: `${allVendors.length}`, dotClass: "vs-live-dot-success" },
-        { label: "Covered States", value: `${coveredStates.length}`, dotClass: "vs-live-dot-success" },
-        { label: "Thin / Gaps", value: `${thinStates.length + gapStates.length}`, dotClass: thinStates.length + gapStates.length ? "vs-live-dot" : "vs-live-dot-success" },
+        { label: "Imported payee groups", value: fecTotal ?? "—", dotClass: fecData ? "vs-live-dot-success" : "vs-live-dot-warning" },
+        { label: "Reported geographic groups", value: geographicGroups ?? "—", dotClass: fecData ? "vs-live-dot-success" : "vs-live-dot-warning" },
+        { label: "Data status", value: spendStatus(fecData,loading,error), dotClass: fecData ? "vs-live-dot" : "vs-live-dot-warning" },
         { label: "FEC Spend", value: fmtMoneyShort(totalSpend), dotClass: "vs-live-dot-warning" },
       ]}
     >
@@ -335,16 +268,16 @@ export default function VendorCoverageMap() {
 
       {error ? <div className="vs-banner vs-banner-danger">{error}</div> : null}
       {taskMessage ? <div className="vs-banner vs-live-banner-pulse">{taskMessage}</div> : null}
-      <MapTooltip tooltip={tooltip} />
+      <MapTooltip tooltip={{...tooltip,state:stateCoverageByAbbr[tooltip.state?.state]}} />
 
       <div className="vs-grid-4">
-        <StatCard label="Tracked Vendors" value={allVendors.length} delta="Database + FEC Schedule B" tone="up" />
-        <StatCard label="Covered States" value={coveredStates.length} delta="Coverage score above 75" tone="up" />
-        <StatCard label="Thin / Gap States" value={thinStates.length + gapStates.length} delta="Needs operational review" tone={thinStates.length + gapStates.length ? "down" : "up"} />
-        <StatCard label="Mapped Spend" value={fmtMoneyShort(totalSpend)} delta={`${cycle} cycle vendor spend`} tone="up" />
+        <StatCard label="Imported FEC Payee Groups" value={fecTotal ?? "—"} delta={fecData ? `${fecRows.length} detail rows loaded · full matching count` : spendStatus(fecData,loading,error)} tone="up" />
+        <StatCard label="Reported Geographic Groups" value={geographicGroups ?? "—"} delta="Raw geography groups · not readiness" tone="up" />
+        <StatCard label="Data Status" value={spendStatus(fecData,loading,error)} delta="National completeness not certified" tone={fecData ? "up" : "down"} />
+        <StatCard label="Imported FEC Spend" value={fmtMoneyShort(totalSpend)} delta={`${cycle} cycle · all matching imports`} tone="up" />
       </div>
 
-      <SectionCard title="Coverage Controls" subtitle="Switch service group views and campaign cycle. Selecting a state connects the workflow into State Operations, Executive Operations, and Command Center." right={<div className="vs-map-legend"><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#166534" }} /> Covered</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#92400e" }} /> Thin</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#7f1d1d" }} /> Gap</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#111827" }} /> No Data</span></div>}>
+      <SectionCard title="Coverage Controls" subtitle="Cycle changes the imported totals. Service group changes the loaded detail list only. Select a state for evidence review." right={<div className="vs-map-legend"><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#166534" }} /> Reported evidence</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#92400e" }} /> Limited evidence</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#7f1d1d" }} /> Low evidence</span><span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#374151" }} /> Not observed</span></div>}>
         <div className="vs-grid-3">
           <select className="vs-input" value={selectedGroup} onChange={(event) => setSelectedGroup(event.target.value)}>{COVERAGE_GROUPS.map((group) => <option key={group} value={group}>{group}</option>)}</select>
           <select className="vs-input" value={selectedState} onChange={(event) => setSelectedState(event.target.value)}>{Object.entries(STATE_ABBR_TO_NAME).map(([abbr, name]) => <option key={abbr} value={abbr}>{abbr} - {name}</option>)}</select>
@@ -352,12 +285,12 @@ export default function VendorCoverageMap() {
         </div>
       </SectionCard>
 
-      <SectionCard title="Vendor Spend Groups" subtitle="FEC-imported vendors grouped by operational function.">
-        <div className="vs-group-grid">{COVERAGE_GROUPS.map((group) => <GroupCard key={group} group={group} vendors={groupedVendorRows[group] || []} selected={selectedGroup === group} onSelect={setSelectedGroup} />)}</div>
+      <SectionCard title="Vendor Spend Groups" subtitle="All uses full matching imports. Other groups show bounded loaded-row subtotals only.">
+        <div className="vs-group-grid">{COVERAGE_GROUPS.map((group) => <GroupCard key={group} group={group} vendors={groupedVendorRows[group] || []} ready={Boolean(fecData)} summary={fecData?.summary} selected={selectedGroup === group} onSelect={setSelectedGroup} />)}</div>
       </SectionCard>
 
       <div className="vs-vendor-map-shell">
-        <SectionCard title="U.S. Vendor Coverage Map" subtitle={`${selectedGroup} vendor coverage by state. Click a state to inspect actions and vendor records.`} right={<Badge tone="info">{selectedGroup}</Badge>}>
+        <SectionCard title="U.S. Vendor Coverage Map" subtitle="Map uses all matching imported geographic aggregates, independent of the detail group selector. No national completeness or readiness claim." right={<Badge tone="info">{selectedGroup}</Badge>}>
           <div className="vs-map-frame">
             {loading ? <EmptyState text="Loading vendor coverage map..." /> : (
               <ComposableMap projection="geoAlbersUsa" projectionConfig={{ scale: 1040 }} style={{ width: "100%", maxWidth: "980px", height: "470px" }}>
@@ -380,24 +313,23 @@ export default function VendorCoverageMap() {
         </SectionCard>
 
         <div className="vs-stack">
-          <SectionCard title={selectedStateCoverage ? `${selectedStateCoverage.state} Vendor Coverage` : "State Coverage Detail"} subtitle={selectedStateCoverage ? `${selectedStateCoverage.state_name} | ${selectedGroup} | ${selectedStateCoverage.status.label}` : "Select a state on the map."} right={selectedStateCoverage ? <Badge tone={selectedStateCoverage.status.tone}>{selectedStateCoverage.coverage_score}/100</Badge> : null}>
-            {!selectedStateCoverage ? <EmptyState text="Select a state to inspect vendor coverage." /> : <div className="vs-stack"><div className="vs-grid-3"><StatCard label="Vendors" value={selectedStateCoverage.vendor_count} delta="Unique vendors" tone="up" /><StatCard label="Spend" value={fmtMoneyShort(selectedStateCoverage.total_spend)} delta="FEC / vendor mapped spend" tone="up" /><StatCard label="Categories" value={selectedStateCoverage.categories.length} delta={selectedStateCoverage.categories.join(", ") || "No categories"} tone="up" /></div><div className="vs-grid-2"><button type="button" className="vs-button vs-button-secondary" onClick={() => openStateOperations(selectedStateCoverage)}>Open State Operations</button><button type="button" className="vs-button vs-button-secondary" onClick={() => openExecutiveMap(selectedStateCoverage)}>Open Executive Map</button></div><button type="button" className="vs-button" onClick={() => openCommandCenter(selectedStateCoverage)}>Send State to Command Center</button><button type="button" className="vs-button vs-button-secondary" disabled={creating} onClick={() => createCoverageTask(selectedStateCoverage)}>{creating ? "Creating Task..." : "Create Coverage Task"}</button></div>}
+          <SectionCard title={selectedStateCoverage ? `${selectedStateCoverage.state} Vendor Coverage` : "State Coverage Detail"} subtitle={selectedStateCoverage ? `${selectedStateCoverage.state_name} | all-group geographic aggregate | ${selectedStateCoverage.status.label}` : "Select a state on the map."} right={selectedStateCoverage ? <Badge tone={selectedStateCoverage.status.tone}>{selectedStateCoverage.coverage_score == null ? "—" : `${selectedStateCoverage.coverage_score}/100`}</Badge> : null}>
+            {!selectedStateCoverage ? <EmptyState text="Select a state to inspect vendor coverage." /> : <div className="vs-stack"><div className="vs-grid-3"><StatCard label="FEC Payee Groups" value={selectedStateCoverage.vendor_count ?? "—"} delta="Geographic aggregate · all groups" tone="up" /><StatCard label="Imported Spend" value={fmtMoneyShort(selectedStateCoverage.total_spend)} delta="Geographic aggregate · all groups" tone="up" /><StatCard label="Loaded Detail Groups" value={selectedStateCoverage.categories.length} delta={selectedStateCoverage.categories.join(", ") || "No categories"} tone="up" /></div><div className="vs-grid-2"><button type="button" className="vs-button vs-button-secondary" onClick={() => openStateOperations(selectedStateCoverage)}>Open State Operations</button><button type="button" className="vs-button vs-button-secondary" onClick={() => openExecutiveMap(selectedStateCoverage)}>Open Executive Map</button></div><button type="button" className="vs-button" onClick={() => openCommandCenter(selectedStateCoverage)}>Send State to Command Center</button><button type="button" className="vs-button vs-button-secondary" disabled={creating} onClick={() => createCoverageTask(selectedStateCoverage)}>{creating ? "Creating Task..." : "Create Coverage Task"}</button></div>}
           </SectionCard>
-          <SectionCard title="Top Vendors in Selected State" subtitle="Vendors driving current state coverage." right={<Badge tone="accent">{selectedStateCoverage?.vendors?.length || 0} vendors</Badge>}>
+          <SectionCard title="Loaded Payee Details" subtitle="Selected group and assigned display state; payee spend may span states." right={<Badge tone="accent">{selectedStateCoverage?.vendors?.length || 0} vendors</Badge>}>
             <div className="vs-stack">{!selectedStateCoverage?.vendors?.length ? <EmptyState text="No vendor records available for this state/group." /> : selectedStateCoverage.vendors.slice(0, 8).map((vendor, index) => <VendorMiniRow key={vendor.id || vendor.vendor_id || `${vendor.vendor_name}-${index}`} vendor={vendor} />)}</div>
           </SectionCard>
         </div>
       </div>
 
       <div className="vs-grid-2">
-        <SectionCard title="Coverage Gaps" subtitle="States with vendor coverage detected but not enough depth for operational readiness." right={<Badge tone={gapStates.length ? "danger" : "active"}>{gapStates.length} gaps</Badge>}>
-          <div className="vs-stack">{!gapStates.length ? <EmptyState text="No coverage gaps detected for this group." /> : gapStates.map((state) => <StateCoverageRow key={state.state} state={state} onOpenCommandCenter={openCommandCenter} onOpenStateOps={openStateOperations} onOpenExecutiveMap={openExecutiveMap} />)}</div>
+        <SectionCard title="Low Reported Evidence" subtitle="Few reported payee names, not established operational gaps." right={<Badge tone={gapStates.length ? "danger" : "active"}>{fecData ? gapStates.length : "—"} shown</Badge>}>
+          <div className="vs-stack">{!gapStates.length ? <EmptyState text="No low-evidence geographic groups shown. Missing imports do not establish coverage." /> : gapStates.map((state) => <StateCoverageRow key={state.state} state={state} onOpenCommandCenter={openCommandCenter} onOpenStateOps={openStateOperations} onOpenExecutiveMap={openExecutiveMap} />)}</div>
         </SectionCard>
-        <SectionCard title="Thin Coverage" subtitle="States with some coverage that should be reinforced before execution pressure increases." right={<Badge tone={thinStates.length ? "demo" : "active"}>{thinStates.length} watch</Badge>}>
-          <div className="vs-stack">{!thinStates.length ? <EmptyState text="No thin coverage states detected for this group." /> : thinStates.map((state) => <StateCoverageRow key={state.state} state={state} onOpenCommandCenter={openCommandCenter} onOpenStateOps={openStateOperations} onOpenExecutiveMap={openExecutiveMap} />)}</div>
+        <SectionCard title="Limited Reported Evidence" subtitle="Intermediate evidence depth in returned geography groups." right={<Badge tone={thinStates.length ? "demo" : "active"}>{fecData ? thinStates.length : "—"} shown</Badge>}>
+          <div className="vs-stack">{!thinStates.length ? <EmptyState text="No intermediate-evidence geographic groups shown." /> : thinStates.map((state) => <StateCoverageRow key={state.state} state={state} onOpenCommandCenter={openCommandCenter} onOpenStateOps={openStateOperations} onOpenExecutiveMap={openExecutiveMap} />)}</div>
         </SectionCard>
       </div>
     </PageShell>
   );
 }
-

@@ -1,5 +1,5 @@
 import SourcedVendorProfiles from '../components/vendors/SourcedVendorProfiles.jsx';
-import {mergeByVendorName} from '../lib/vendorRecordMerge.js';
+import {readSpendPayload, spendStatus, spendMoney, spendGroupMetric, observedStateIndex, stateEvidence} from "../lib/vendorSpendMetrics.js";
 import VendorOpportunityAction from "../components/vendors/VendorOpportunityAction.jsx";
 import {savedVendorTask,vendorTaskHref,revealVendorGraph} from "../lib/vendorCardActions.js";
 import VendorSpendGroupDetails from "../components/vendors/VendorSpendGroupDetails.jsx";
@@ -212,11 +212,12 @@ const BASELINE_GROUPS = {
 };
 
 function fmtMoney(value) {
-  return `$${Number(value || 0).toLocaleString()}`;
+  return value == null || value === "" || !Number.isFinite(Number(value)) ? "—" : spendMoney(Number(value));
 }
 
 function fmtMoneyShort(value) {
-  const amount = Number(value || 0);
+  if (value == null || value === "") return "—";
+  const amount = Number(value);
   if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(1)}B`;
   if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
   if (amount >= 1000) return `$${Math.round(amount / 1000)}K`;
@@ -269,18 +270,8 @@ function sourceLabel(value, category) {
   return value || "Database";
 }
 
-function coverageStatus(score = 0, modeled = false) {
-  const value = Number(score || 0);
-
-  if (value >= 76) {
-    return { label: modeled ? "Modeled Covered" : "Covered", tone: "active", fill: "#166534", stroke: "#86efac" };
-  }
-
-  if (value >= 45) {
-    return { label: modeled ? "Modeled Thin" : "Thin", tone: "demo", fill: "#92400e", stroke: "#fbbf24" };
-  }
-
-  return { label: modeled ? "Modeled Gap" : "Gap", tone: "danger", fill: "#7f1d1d", stroke: "#fca5a5" };
+function coverageStatus() {
+  return stateEvidence(null).status;
 }
 
 function baselineVendorForState(state, group) {
@@ -303,135 +294,22 @@ function baselineVendorForState(state, group) {
   };
 }
 
-function coverageScoreForState(stateVendors = [], baselineGroups = [], selectedGroup = "All") {
-  const liveRows = stateVendors.filter((vendor) => vendor.source !== "modeled_baseline");
-  const liveVendorCount = new Set(
-    liveRows.map((vendor) => vendor.vendor_name || vendor.name).filter(Boolean)
-  ).size;
-
-  const liveGroups = new Set(
-    liveRows.map((vendor) => normalizeVendorGroup(vendor.category, vendor.services || vendor.description))
-  );
-
-  const totalSpend = liveRows.reduce(
-    (sum, vendor) =>
-      sum + Number(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0),
-    0
-  );
-
-  const liveTransactions = liveRows.reduce(
-    (sum, vendor) =>
-      sum + Number(vendor.transaction_count || vendor.fec_transaction_count || 0),
-    0
-  );
-
-  const filteredBaselineGroups =
-    selectedGroup === "All"
-      ? baselineGroups
-      : baselineGroups.includes(selectedGroup)
-      ? [selectedGroup]
-      : [];
-
-  const baselineScore =
-    selectedGroup === "All"
-      ? Math.min(44, filteredBaselineGroups.length * 6)
-      : filteredBaselineGroups.length
-      ? 42
-      : 18;
-
-  const vendorScore = Math.min(30, liveVendorCount * 6);
-  const groupScore = Math.min(18, liveGroups.size * 4);
-  const spendScore = Math.min(18, Math.round(totalSpend / 50000));
-  const activityScore = Math.min(12, liveTransactions);
-
-  return Math.min(100, baselineScore + vendorScore + groupScore + spendScore + activityScore);
-}
-
-function buildStateCoverage(vendors = [], selectedGroup = "All") {
-  const stateMap = new Map();
-
-  Object.entries(STATE_ABBR_TO_NAME).forEach(([abbr, name]) => {
-    const baselineGroups = BASELINE_GROUPS[abbr] || ["Digital", "Compliance", "Consulting"];
-    const baselineVendors =
-      selectedGroup === "All"
-        ? baselineGroups.map((group) => baselineVendorForState(abbr, group))
-        : baselineGroups.includes(selectedGroup)
-        ? [baselineVendorForState(abbr, selectedGroup)]
-        : [baselineVendorForState(abbr, selectedGroup)];
-
-    stateMap.set(abbr, {
-      state: abbr,
-      state_name: name,
-      vendors: baselineVendors,
-      baseline_groups: baselineGroups,
-      vendor_count: baselineVendors.length,
-      live_vendor_count: 0,
-      categories: baselineVendors.map((vendor) => vendor.category),
-      total_spend: 0,
-      transaction_count: 0,
-      coverage_score: 0,
-      status: coverageStatus(0, true),
-      modeled: true,
-    });
-  });
-
-  vendors.forEach((vendor) => {
-    const state = normalizeState(vendor.state || vendor.primary_state || vendor.payee_state);
-    if (!state || !stateMap.has(state)) return;
-
-    const vendorGroup = normalizeVendorGroup(vendor.category, vendor.services || vendor.description);
-    if (selectedGroup !== "All" && vendorGroup !== selectedGroup) return;
-
-    const item = stateMap.get(state);
-    item.vendors.push({
-      ...vendor,
-      vendor_group: vendorGroup,
-    });
-  });
-
-  stateMap.forEach((item) => {
-    const liveRows = item.vendors.filter((vendor) => vendor.source !== "modeled_baseline");
-
-    item.live_vendor_count = new Set(
-      liveRows.map((vendor) => vendor.vendor_name || vendor.name).filter(Boolean)
-    ).size;
-
-    item.vendor_count = new Set(
-      item.vendors.map((vendor) => vendor.vendor_name || vendor.name).filter(Boolean)
-    ).size;
-
-    item.categories = [
-      ...new Set(
-        item.vendors
-          .map((vendor) => vendor.vendor_group || normalizeVendorGroup(vendor.category, vendor.services || vendor.description))
-          .filter(Boolean)
-      ),
-    ];
-
-    item.total_spend = liveRows.reduce(
-      (sum, vendor) =>
-        sum + Number(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0),
-      0
-    );
-
-    item.transaction_count = liveRows.reduce(
-      (sum, vendor) =>
-        sum + Number(vendor.transaction_count || vendor.fec_transaction_count || 0),
-      0
-    );
-
-    item.modeled = liveRows.length === 0;
-    item.coverage_score = coverageScoreForState(
-      item.vendors,
-      item.baseline_groups,
-      selectedGroup
-    );
-    item.status = coverageStatus(item.coverage_score, item.modeled);
-  });
-
-  return [...stateMap.values()].sort(
-    (a, b) => b.coverage_score - a.coverage_score || b.total_spend - a.total_spend
-  );
+function buildStateCoverage(data, fecRows = [], selectedGroup = "All") {
+  const index = observedStateIndex(data, STATE_ABBR_TO_NAME, normalizeState);
+  return Object.entries(STATE_ABBR_TO_NAME).map(([state, state_name]) => {
+    const aggregate = index.get(state);
+    const baseline_groups = BASELINE_GROUPS[state] || [];
+    const modeledRows = baseline_groups.filter(g => selectedGroup === "All" || g === selectedGroup)
+      .map(group => baselineVendorForState(state, group));
+    const loaded = fecRows.filter(v => normalizeState(v.state) === state &&
+      (selectedGroup === "All" || normalizeVendorGroup(v.category,v.services || v.description) === selectedGroup));
+    const evidence = stateEvidence(aggregate, index.has(state) && !aggregate);
+    return {state,state_name,baseline_groups,vendors:[...loaded,...modeledRows],
+      vendor_count:loaded.length,live_vendor_count:aggregate?.vendor_count ?? null,
+      categories:[...new Set(loaded.map(v=>normalizeVendorGroup(v.category,v.services || v.description)))],
+      total_spend:aggregate?.total_amount ?? null,transaction_count:aggregate?.transaction_count ?? null,
+      ...evidence,modeled:!aggregate};
+  }).sort((a,b)=>(b.coverage_score ?? -1)-(a.coverage_score ?? -1));
 }
 
 function getActionKey(action = {}, fallback = "") {
@@ -525,8 +403,8 @@ function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateComm
         title={name}
         subtitle={`${state} | ${group} | ${category} | ${sourceLabel(vendor.source, vendor.category)}`}
         meta={[
-          { label: "Coverage", value: vendor.coverage_area || state || "—" },
-          { label: "Spend / Contract", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value) },
+          { label: "Reported location", value: vendor.coverage_area || state || "—" },
+          { label: "Spend / Contract", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value ?? vendor.fec_contract_value) },
           { label: "Transactions", value: isModeled ? "Baseline" : vendor.transaction_count || vendor.fec_transaction_count || "—" },
           { label: "Services", value: services },
         ]}
@@ -590,22 +468,8 @@ function VendorRow({ vendor, cycle, taskState, highlighted = false, onCreateComm
   );
 }
 
-function VendorGroupCard({ group, vendors = [], selected, expanded, onOpenGroup }) {
-  const liveVendors = vendors.filter((vendor) => vendor.source !== "modeled_baseline");
-  const total = liveVendors.reduce(
-    (sum, vendor) => sum + Number(vendor.contract_value || vendor.fec_contract_value || 0),
-    0
-  );
-
-  const stateCount = new Set(
-    vendors.map((vendor) => normalizeState(vendor.state || vendor.primary_state)).filter(Boolean)
-  ).size;
-
-  const committeeCount = liveVendors.reduce(
-    (sum, vendor) => sum + Number(vendor.committee_count || 0),
-    0
-  );
-
+function VendorGroupCard({ group, vendors = [], ready, selected, expanded, onOpenGroup }) {
+  const metric = spendGroupMetric(vendors, ready);
   return (
     <button
       type="button"
@@ -617,18 +481,18 @@ function VendorGroupCard({ group, vendors = [], selected, expanded, onOpenGroup 
       <div>
         <div className="vs-vendor-group-title">{group}</div>
         <div className="vs-vendor-group-subtitle">
-          {vendors.length} records | {stateCount} states
+          {metric.count ?? "—"} loaded FEC payee groups
         </div>
       </div>
 
-      <div className="vs-vendor-group-money">{fmtMoneyShort(total)}</div>
-      <small>Open group details</small>
+      <div className="vs-vendor-group-money">{fmtMoneyShort(metric.spend)}</div>
+      <small>Loaded-row subtotal · open details</small>
 
       <div className="vs-vendor-group-meta">
         <Badge tone={vendors.length ? "active" : "default"}>
-          {vendors.length ? "Active" : "No Records"}
+          {!ready ? "Awaiting data" : vendors.length ? "Loaded" : "No loaded matches"}
         </Badge>
-        <Badge tone="info">{committeeCount} committee links</Badge>
+        <Badge tone="info">Not a full-group total</Badge>
       </div>
     </button>
   );
@@ -639,12 +503,12 @@ function StateCoverageRow({ item, selectedGroup, onCreateTask }) {
     <div className="vs-vendor-coverage-row">
       <ResponsiveRow
         title={`${item.state} - ${item.state_name}`}
-        subtitle={`${item.status.label} | ${item.live_vendor_count} live vendors | ${item.vendor_count} total records`}
+        subtitle={`${item.status.label} | ${item.live_vendor_count ?? "—"} FEC payee groups | ${item.vendor_count} loaded detail rows`}
         meta={[
-          { label: "Coverage", value: `${item.coverage_score}/100` },
-          { label: "Live Spend", value: fmtMoney(item.total_spend) },
-          { label: "Live Transactions", value: item.transaction_count },
-          { label: "Groups", value: item.categories.join(", ") || "None" },
+          { label: "Evidence index", value: item.coverage_score == null ? "—" : `${item.coverage_score}/100` },
+          { label: "Imported spend", value: fmtMoney(item.total_spend) },
+          { label: "Imported transactions", value: item.transaction_count ?? "—" },
+          { label: "Loaded service groups", value: item.categories.join(", ") || "None loaded" },
         ]}
         right={<Badge tone={item.status.tone}>{item.status.label}</Badge>}
       />
@@ -663,7 +527,7 @@ function StateCoverageRow({ item, selectedGroup, onCreateTask }) {
             goToCommandCenter({
               state: item.state,
               coverage: item.status.label,
-              score: String(item.coverage_score),
+              score: item.coverage_score == null ? "" : String(item.coverage_score),
               group: selectedGroup,
               source: "vendor-network",
             })
@@ -672,7 +536,7 @@ function StateCoverageRow({ item, selectedGroup, onCreateTask }) {
           Command Center
         </button>
         <button type="button" className="vs-button vs-button-secondary" onClick={() => onCreateTask(item)}>
-          Create Coverage Task
+          Create Evidence Review Task
         </button>
       </div>
     </div>
@@ -797,8 +661,8 @@ function VendorMiniRow({ vendor,cycle }) {
       title={name}
       subtitle={`${group} | ${sourceLabel(vendor.source, vendor.category)}`}
       meta={[
-        { label: "Spend", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value || vendor.fec_contract_value || vendor.amount || 0) },
-        { label: "Transactions", value: isModeled ? "Baseline" : vendor.source === "sourced_company_directory" ? "Not linked" : vendor.transaction_count || vendor.fec_transaction_count || 1 },
+        { label: "Payee spend (may span states)", value: isModeled ? "Modeled" : vendor.source === "sourced_company_directory" ? "Not recorded" : fmtMoney(vendor.contract_value ?? vendor.fec_contract_value ?? vendor.amount) },
+        { label: "Transactions", value: isModeled ? "Baseline" : vendor.source === "sourced_company_directory" ? "Not linked" : vendor.transaction_count ?? vendor.fec_transaction_count ?? "—" },
         { label: "Committees", value: vendor.committee_count || "—" },
       ]}
       right={<div style={{display:"grid",gap:8}}><Badge tone={isModeled ? "demo" : "info"}>{group}</Badge><VendorOpportunityAction vendor={vendor} cycle={cycle} /></div>}
@@ -823,16 +687,16 @@ function MapTooltip({ tooltip }) {
         {state.state} - {state.state_name}
       </div>
       <div className="vs-tooltip-copy">
-        {state.status.label} coverage | {state.coverage_score}/100
+        {state.status.label} · {state.coverage_score == null ? "—" : `${state.coverage_score}/100 evidence index`}
       </div>
       <div className="vs-tooltip-grid">
-        <span>Live vendors</span>
-        <strong>{state.live_vendor_count}</strong>
-        <span>Total records</span>
+        <span>FEC payee groups</span>
+        <strong>{state.live_vendor_count ?? "—"}</strong>
+        <span>Loaded detail rows</span>
         <strong>{state.vendor_count}</strong>
-        <span>Live spend</span>
+        <span>Imported spend</span>
         <strong>{fmtMoney(state.total_spend)}</strong>
-        <span>Groups</span>
+        <span>Loaded service groups</span>
         <strong>{state.categories.length}</strong>
       </div>
     </div>
@@ -840,87 +704,45 @@ function MapTooltip({ tooltip }) {
 }
 
 function VendorExecutiveHeader({
-  summary,
-  displayRows,
-  fecRows,
-  coveredStates,
-  gapCount,
-  resolvedGapCount,
-  totalFecSpend,
-  strongPerformanceCount,
-  riskPerformanceCount,
-  selectedGroup,
-  selectedStateCoverage,
-  loading,
-  fecLoading,
-  intelLoading,
-  performanceLoading,
-  dispatchVendorAlerts,
+  directoryCount, fecData, fecLoading, fecError, gapCount, strongPerformanceCount,
+  riskPerformanceCount, selectedGroup, dispatchVendorAlerts,
 }) {
-  const totalVendors = Number(summary.total_vendors || displayRows.length || 0);
-  const covered = Number(coveredStates.length || 0);
-  const gaps = Number(gapCount || 0);
-  const risk = Number(riskPerformanceCount || 0);
-  const strong = Number(strongPerformanceCount || 0);
-
-  const readinessScore = Math.max(
-    5,
-    Math.min(
-      100,
-      Math.round(
-        58 +
-          Math.min(24, covered * 0.85) +
-          Math.min(12, strong * 1.4) +
-          Math.min(8, resolvedGapCount * 1.6) -
-          Math.min(24, gaps * 2.5) -
-          Math.min(16, risk * 1.8)
-      )
-    )
-  );
-
-  const loadingAny = loading || fecLoading || intelLoading || performanceLoading;
-
+  const status = spendStatus(fecData, fecLoading, fecError);
+  const fecSummary = fecData?.summary;
   return (
     <div className="vendors-exec-ribbon" id="vendors-overview">
       <div className="vendors-exec-copy">
-        <span>Vendor Network Readiness</span>
-        <strong>{readinessScore}% Ready</strong>
+        <span>Vendor network · FEC spending</span>
+        <strong>{status}</strong>
         <p>
-          Executive vendor command layer for national coverage, FEC Schedule B spend,
-          performance risk, coverage gaps, modeled baseline, relationship graph context,
-          and Command Center task conversion.
+          Imported Schedule B spending for the current cycle, search, state and category filters. National completeness is not certified.
         </p>
 
         <div className="vendors-exec-badges">
-          <Badge tone="active">{totalVendors} Vendors</Badge>
-          <Badge tone="info">{covered} Covered States</Badge>
-          <Badge tone={gaps ? "danger" : "active"}>{gaps} Active Gaps</Badge>
-          <Badge tone={risk ? "danger" : "active"}>{risk} Risk Vendors</Badge>
-          <Badge tone="accent">{selectedGroup || "All"} Group</Badge>
-          {selectedStateCoverage ? (
-            <Badge tone={selectedStateCoverage.status?.tone || "info"}>
-              {selectedStateCoverage.state} {selectedStateCoverage.coverage_score}/100
-            </Badge>
-          ) : null}
+          <Badge tone="info">{directoryCount ?? "—"} directory rows loaded</Badge>
+          <Badge tone="info">{fecSummary?.states_covered ?? "—"} geographic groups</Badge>
+          <Badge tone="accent">{gapCount ?? "—"} reported gaps</Badge>
+          <Badge tone="info">{riskPerformanceCount ?? "—"} risk ratings</Badge>
+          <Badge tone="accent">{selectedGroup || "All"} detail group</Badge>
         </div>
       </div>
 
       <div className="vendors-exec-grid">
         <div>
-          <span>Live FEC Vendors</span>
-          <strong>{fecRows.length}</strong>
+          <span>Imported FEC payee groups</span>
+          <strong>{fecSummary?.total_vendors ?? "—"}</strong>
         </div>
         <div>
-          <span>FEC Spend</span>
-          <strong>{fmtMoney(totalFecSpend)}</strong>
+          <span>Imported FEC spend</span>
+          <strong>{fmtMoney(fecSummary?.total_spend)}</strong>
         </div>
         <div>
-          <span>Strong Performance</span>
-          <strong>{strong}</strong>
+          <span>Strong ratings</span>
+          <strong>{strongPerformanceCount ?? "—"}</strong>
         </div>
         <div>
           <span>Data Status</span>
-          <strong>{loadingAny ? "Loading" : "Ready"}</strong>
+          <strong>{status}</strong>
         </div>
       </div>
 
@@ -960,7 +782,7 @@ function VendorExecutiveActionCenter({
             ? goToCommandCenter({
                 state: selectedStateCoverage.state,
                 coverage: selectedStateCoverage.status?.label,
-                score: String(selectedStateCoverage.coverage_score),
+                score: selectedStateCoverage.coverage_score == null ? "" : String(selectedStateCoverage.coverage_score),
                 group: selectedGroup,
                 source: "vendor-network",
               })
@@ -1049,23 +871,18 @@ export default function Vendors() {
   },[graphRequest]);
 
 
-  const [rows, setRows] = useState([]);
-  const [fecRows, setFecRows] = useState([]);
-  const [fecCategories, setFecCategories] = useState([]);
-  const [fecStates, setFecStates] = useState([]);
-  const [fecLoading, setFecLoading] = useState(true);
-  const [fecError, setFecError] = useState("");
-
+  const [directoryResult, setDirectoryResult] = useState(null);
+  const [fecResult, setFecResult] = useState(null);
   const [states, setStates] = useState([]);
   const [categories, setCategories] = useState([]);
   const [intel, setIntel] = useState(null);
   const [performance, setPerformance] = useState([]);
   const [performanceSummary, setPerformanceSummary] = useState(null);
 
-  const [loading, setLoading] = useState(true);
+  
   const [intelLoading, setIntelLoading] = useState(true);
   const [performanceLoading, setPerformanceLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [linkedError, setError] = useState("");
   const [dispatchMessage, setDispatchMessage] = useState("");
   const [taskMessage, setTaskMessage] = useState("");
   const [resolutionMessage, setResolutionMessage] = useState("");
@@ -1097,6 +914,19 @@ export default function Vendors() {
     cycle: String(initialCycle("Vendors", {historical:true})),
   });
 
+  const directoryKey = JSON.stringify(filters);
+  const currentDirectory = directoryResult?.key === directoryKey ? directoryResult : null;
+  const rows = useMemo(()=>currentDirectory?.rows || [],[currentDirectory]);
+  const loading = !currentDirectory;
+  const error = linkedError || currentDirectory?.error || "";
+  const fecKey = JSON.stringify([filters.cycle,filters.q,filters.state,filters.category]);
+  const currentFec = fecResult?.key === fecKey ? fecResult : null;
+  const fecData = currentFec?.data ?? null;
+  const fecLoading = !currentFec;
+  const fecError = currentFec?.error || "";
+  const fecRows = useMemo(()=> (fecData?.results || []).map(row=>({...row,opportunity_cycle:fecData.cycle})),[fecData]);
+  const fecCategories = fecData?.categories || [];
+  const fecStates = fecData?.states || [];
   const [selectedGroup, setSelectedGroup] = useState("All");
   const [selectedState, setSelectedState] = useState(normalizeState(initialUrl.state) || "");
   const [tooltip, setTooltip] = useState({
@@ -1148,24 +978,20 @@ export default function Vendors() {
 
     async function loadVendors() {
       try {
-        setLoading(true);
-        setError("");
-
-        const data = await api.vendors(filters, { signal: controller.signal });
-
+        const response = await api.vendors(filters, { signal: controller.signal });
+        const data = response?.data ?? response;
         if (!active) return;
-
-        setRows(normalizeList(data, ["results", "vendors", "rows"]));
+        const list = Array.isArray(data) ? data : data?.results ?? data?.vendors ?? data?.rows;
+        if (!Array.isArray(list)) throw Error("Vendor directory response is unavailable.");
+        setDirectoryResult({key:directoryKey,rows:list});
       } catch (err) {
         if (!active) return;
 
-        setError(err?.message || "Failed to load vendors");
-        setRows([]);
-      } finally {
-        if (active) setLoading(false);
+        setDirectoryResult({key:directoryKey,error:err?.response?.data?.error || err?.message || "Failed to load vendors"});
       }
     }
 
+    setDirectoryResult(null); setError("");
     const timer = setTimeout(loadVendors, 350);
 
     return () => {
@@ -1173,60 +999,28 @@ export default function Vendors() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filters]);
+  }, [directoryKey]);
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
 
     async function loadFec() {
-      setFecRows([]); setFecCategories([]); setFecStates([]);
       try {
-        setFecLoading(true);
-        setFecError("");
-
         const data = await loadFecVendorSpend({
-          q: filters.q || undefined,
-          state: filters.state || undefined,
-          category: filters.category || undefined,
-          cycle: filters.cycle || "2026",
-          limit: 250,
+          q: filters.q || undefined, state: filters.state || undefined,
+          category: filters.category || undefined, cycle: filters.cycle, limit: 250,
         }, { signal: controller.signal });
-
-        if (!active) return;
-
-        setFecRows(normalizeList(data, ["results", "vendors", "rows"]).map(row=>({...row,opportunity_cycle:data?.cycle || filters.cycle})));
-        setFecCategories(normalizeList(data?.categories, ["categories", "results"]));
-        setFecStates(normalizeList(data?.states, ["states", "results"]));
-
-        if (data?.intel) {
-          setIntel((current) => current || data.intel);
-        }
-
-        if (data?.performance?.length) {
-          setPerformance((current) => current.length ? current : data.performance);
-          setPerformanceSummary((current) => current || data.performanceSummary || null);
-        }
+        if (active) setFecResult({key:fecKey,data:readSpendPayload(data, filters.cycle)});
       } catch (err) {
-        if (!active) return;
-
-        setFecError(err?.response?.data?.error || err?.message || "FEC vendor spend unavailable.");
-        setFecRows([]);
-        setFecCategories([]);
-        setFecStates([]);
-      } finally {
-        if (active) setFecLoading(false);
+        if (active) setFecResult({key:fecKey,error:err?.response?.data?.error || err?.message || "FEC vendor spend unavailable."});
       }
     }
-
+    // Invalidate previous results, including an earlier visit to identical filters.
+    setFecResult(null);
     const timer = setTimeout(loadFec, 350);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [filters.q, filters.state, filters.category, filters.cycle]);
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [fecKey]);
 
   async function loadIntel() {
     setIntelLoading(true);
@@ -1265,6 +1059,7 @@ export default function Vendors() {
     async function loadPerformance() {
       try {
         setPerformanceLoading(true);
+        setPerformance([]); setPerformanceSummary(null);
 
         const data = await api.vendorPerformance?.({
           state: filters.state,
@@ -1294,12 +1089,12 @@ export default function Vendors() {
   }, [filters.state]);
 
   const displayRows = useMemo(() => {
-    return mergeByVendorName(rows, fecRows);
-  }, [rows, fecRows]);
+    return rows;
+  }, [rows]);
 
   const stateCoverage = useMemo(() => {
-    return buildStateCoverage(displayRows, selectedGroup || "All");
-  }, [displayRows, selectedGroup]);
+    return buildStateCoverage(fecData, fecRows, selectedGroup || "All");
+  }, [fecData, fecRows, selectedGroup]);
 
   const stateCoverageByAbbr = useMemo(() => {
     const map = {};
@@ -1361,16 +1156,9 @@ export default function Vendors() {
               normalizeVendorGroup(vendor.category, vendor.services || vendor.description) === selectedGroup
           );
 
-    if (rowsForGroup.length) return rowsForGroup;
-
-    return selectedStateCoverage?.vendors || [];
+    return rowsForGroup;
   }, [displayRows, selectedGroup, selectedStateCoverage]);
 
-  useEffect(() => {
-    if (!selectedVendor && visibleRows?.length) {
-      setSelectedVendor(visibleRows[0]);
-    }
-  }, [selectedVendor, visibleRows]);
 
   const activeVendor =
     selectedVendor ||
@@ -1381,14 +1169,14 @@ export default function Vendors() {
     null;
 
   const coveredStates = useMemo(
-    () => stateCoverage.filter((state) => state.coverage_score >= 76),
+    () => stateCoverage.filter((state) => state.status.label === "Reported evidence"),
     [stateCoverage]
   );
 
   const thinStates = useMemo(
     () =>
       stateCoverage
-        .filter((state) => state.coverage_score >= 45 && state.coverage_score < 76)
+        .filter((state) => state.status.label === "Limited evidence")
         .slice(0, 8),
     [stateCoverage]
   );
@@ -1396,7 +1184,7 @@ export default function Vendors() {
   const gapStates = useMemo(
     () =>
       stateCoverage
-        .filter((state) => state.coverage_score > 0 && state.coverage_score < 45)
+        .filter((state) => state.status.label === "Low evidence")
         .slice(0, 8),
     [stateCoverage]
   );
@@ -1463,48 +1251,16 @@ export default function Vendors() {
 
     await createVendorTask({
       title: `${state.state} ${selectedGroup} vendor coverage review`,
-      detail: `${state.state_name} has ${state.status.label.toLowerCase()} vendor coverage for ${selectedGroup}. Coverage score: ${state.coverage_score}/100. Live vendors: ${state.live_vendor_count}. Total records: ${state.vendor_count}. Groups: ${state.categories.join(", ") || "none"}.`,
+      detail: `Review ${state.state_name}: ${state.status.label}. Imported payee groups: ${state.live_vendor_count ?? "not observed"}; geographic totals span all service groups in the current filters. Verify source coverage and supplier availability separately.`,
       state: state.state,
       owner: "Operations",
-      priority: state.coverage_score < 45 ? "High" : "Medium",
-      due: state.coverage_score < 45 ? "Today" : "This Week",
+      priority: state.status.label === "Low evidence" ? "High" : "Medium",
+      due: state.status.label === "Low evidence" ? "Today" : "This Week",
       vendor_group: selectedGroup,
     });
   }
 
-  const fallbackIntel = useMemo(() => {
-    const gaps = gapStates.slice(0, 8).map((row) => ({
-      title: `${row.state} vendor coverage requires review`,
-      detail: `${row.live_vendor_count} live vendors and ${row.vendor_count} total coverage records are visible for ${row.state_name}.`,
-      state: row.state,
-      severity: row.coverage_score < 45 ? "High" : "Medium",
-      coverage_score: row.coverage_score,
-    }));
-
-    return {
-      summary: {
-        total_vendors: displayRows.length,
-        active_vendors: displayRows.filter((row) => String(row.status || "").toLowerCase() === "active").length,
-        states_covered: coveredStates.length,
-        categories_covered: new Set(displayRows.map((row) => row.category).filter(Boolean)).size,
-        high_gap_states: gaps.filter((row) => row.severity === "High").length,
-        medium_gap_states: gaps.filter((row) => row.severity !== "High").length,
-        resolved_gap_states: 0,
-      },
-      gaps,
-      resolved_gaps: [],
-      recommended_actions: gaps.slice(0, 6).map((gap) => ({
-        title: `Expand vendor coverage in ${gap.state}`,
-        detail: gap.detail,
-        state: gap.state,
-        priority: gap.severity === "High" ? "High" : "Medium",
-        owner: "Operations",
-        due: gap.severity === "High" ? "Today" : "This Week",
-      })),
-    };
-  }, [displayRows, gapStates, coveredStates.length]);
-
-  const effectiveIntel = intel || fallbackIntel;
+  const effectiveIntel = intel;
 
   const summary = useMemo(() => {
     return (
@@ -1524,21 +1280,20 @@ export default function Vendors() {
     );
   }, [effectiveIntel, displayRows, coveredStates.length]);
 
-  const gapCount =
-    Number(summary.high_gap_states || 0) + Number(summary.medium_gap_states || 0);
+  const gapCount = intel?.summary
+    ? Number(intel.summary.high_gap_states ?? 0) + Number(intel.summary.medium_gap_states ?? 0)
+    : null;
 
-  const resolvedGapCount = Number(
-    summary.resolved_gap_states || effectiveIntel?.resolved_gaps?.length || 0
-  );
+  const resolvedGapCount = intel ? Number(summary.resolved_gap_states ?? effectiveIntel?.resolved_gaps?.length ?? 0) : null;
 
-  const effectivePerformance = performance.length ? performance : fecRows;
-  const strongPerformanceCount = Number(
-    performanceSummary?.strong_vendors ||
+  const effectivePerformance = performance;
+  const strongPerformanceCount = performanceLoading || (!performanceSummary && !performance.length) ? null : Number(
+    performanceSummary?.strong_vendors ??
       effectivePerformance.filter((row) => Number(row.overall_score || 0) >= 85).length
   );
-  const riskPerformanceCount = Number(
-    performanceSummary?.risk_vendors ||
-      effectivePerformance.filter((row) => Number(row.overall_score || 0) < 70).length
+  const riskPerformanceCount = performanceLoading || (!performanceSummary && !performance.length) ? null : Number(
+    performanceSummary?.risk_vendors ??
+      effectivePerformance.filter((row) => row.overall_score != null && Number.isFinite(Number(row.overall_score)) && Number(row.overall_score) < 70).length
   );
 
   const highlightedRowsCount = useMemo(() => {
@@ -1579,10 +1334,10 @@ export default function Vendors() {
     return [...values].filter(Boolean).sort();
   }, [states, fecStates]);
 
-  const totalFecSpend = fecRows.reduce(
-    (sum, row) => sum + Number(row.contract_value || row.amount || 0),
-    0
-  );
+  const totalFecSpend = fecData?.summary.total_spend;
+  const directoryCount = loading || currentDirectory?.error ? null : rows.length;
+  const fecTotal = fecData?.summary.total_vendors;
+  const geographicGroups = fecData?.summary.states_covered;
 
   function showTooltip(event, state) {
     setTooltip({
@@ -1603,7 +1358,7 @@ export default function Vendors() {
     { id: "vendors-controls", label: "Controls" },
     { id: "vendors-map", label: "Coverage Map" },
     { id: "vendors-groups", label: "Groups", badge: VENDOR_GROUPS.length },
-    { id: "vendors-fec", label: "FEC Spend", badge: fecRows.length },
+    { id: "vendors-fec", label: "FEC Spend", badge: fecTotal ?? "—" },
     { id: "vendors-coverage", label: "Coverage" },
     { id: "vendors-performance", label: "Performance", badge: effectivePerformance.length },
     { id: "vendors-directory", label: "Directory", badge: visibleRows.length },
@@ -1618,14 +1373,14 @@ export default function Vendors() {
       description="Live campaign vendor coverage, FEC spending intelligence, U.S. coverage mapping, performance scoring, operational readiness, and execution tasking."
       tickerItems={[
         {
-          label: "Vendors",
-          value: `${summary.total_vendors || displayRows.length || 0} live`,
-          dotClass: "vs-live-dot-success",
+          label: "Directory rows loaded",
+          value: directoryCount ?? "—",
+          dotClass: directoryCount == null ? "vs-live-dot-warning" : "vs-live-dot-success",
         },
         {
-          label: "Covered States",
-          value: `${coveredStates.length}`,
-          dotClass: "vs-live-dot-success",
+          label: "Reported geographic groups",
+          value: geographicGroups ?? "—",
+          dotClass: fecData ? "vs-live-dot-success" : "vs-live-dot-warning",
         },
         {
           label: "FEC Spend",
@@ -1634,8 +1389,8 @@ export default function Vendors() {
         },
         {
           label: "Performance",
-          value: `${strongPerformanceCount} strong / ${riskPerformanceCount} risk`,
-          dotClass: riskPerformanceCount ? "vs-live-dot" : "vs-live-dot-success",
+          value: strongPerformanceCount == null ? "Unavailable" : `${strongPerformanceCount} strong / ${riskPerformanceCount} risk`,
+          dotClass: riskPerformanceCount == null ? "vs-live-dot-warning" : riskPerformanceCount ? "vs-live-dot" : "vs-live-dot-success",
         },
       ]}
     >
@@ -2118,21 +1873,9 @@ export default function Vendors() {
 
       <div className="vendors-exec-stack">
         <VendorExecutiveHeader
-          summary={summary}
-          displayRows={displayRows}
-          fecRows={fecRows}
-          coveredStates={coveredStates}
-          gapCount={gapCount}
-          resolvedGapCount={resolvedGapCount}
-          totalFecSpend={totalFecSpend}
-          strongPerformanceCount={strongPerformanceCount}
-          riskPerformanceCount={riskPerformanceCount}
-          selectedGroup={selectedGroup}
-          selectedStateCoverage={selectedStateCoverage}
-          loading={loading}
-          fecLoading={fecLoading}
-          intelLoading={intelLoading}
-          performanceLoading={performanceLoading}
+          directoryCount={directoryCount} fecData={fecData} fecLoading={fecLoading} fecError={fecError}
+          gapCount={intel ? gapCount : null} strongPerformanceCount={strongPerformanceCount}
+          riskPerformanceCount={riskPerformanceCount} selectedGroup={selectedGroup}
           dispatchVendorAlerts={dispatchVendorAlerts}
         />
 
@@ -2175,38 +1918,38 @@ export default function Vendors() {
         <div className="vs-banner vs-live-banner-pulse">{taskMessage}</div>
       ) : null}
 
-      <MapTooltip tooltip={tooltip} />
+      <MapTooltip tooltip={{...tooltip,state:stateCoverageByAbbr[tooltip.state?.state]}} />
 
       <CollapsibleSection
         id="vendors-metrics"
         title="Vendor Network Metrics"
-        subtitle="Vendor count, national coverage, FEC Schedule B vendors, and imported spend."
+        subtitle="Directory page and full matching imported FEC summary. Service-group selection filters detail rows only."
         defaultOpen
-        right={<Badge tone={gapCount ? "danger" : "active"}>{gapCount} Active Gaps</Badge>}
+        right={<Badge tone={gapCount ? "danger" : "active"}>{gapCount ?? "—"} reported gaps</Badge>}
       >
         <div className="vs-grid-4">
           <StatCard
-            label="Total Vendors"
-            value={summary.total_vendors || displayRows.length || 0}
-            delta="Live database records"
+            label="Directory Rows Loaded"
+            value={directoryCount ?? "—"}
+            delta="Current page · not directory total"
             tone="up"
           />
           <StatCard
-            label="All States Covered"
-            value="51"
-            delta="Live plus modeled baseline"
+            label="Reported Geographic Groups"
+            value={geographicGroups ?? "—"}
+            delta="FEC geography groups · not readiness"
             tone="up"
           />
           <StatCard
-            label="Live FEC Vendors"
-            value={fecRows.length}
-            delta="Schedule B payee intelligence"
+            label="Imported FEC Payee Groups"
+            value={fecTotal ?? "—"}
+            delta={fecData ? `${fecRows.length} detail rows loaded · full matching count` : spendStatus(fecData, fecLoading, fecError)}
             tone="up"
           />
           <StatCard
             label="FEC Spend"
             value={fmtMoney(totalFecSpend)}
-            delta="Imported live spending"
+            delta="All matching imported records · not national total"
             tone="up"
           />
         </div>
@@ -2295,18 +2038,18 @@ export default function Vendors() {
       <CollapsibleSection
         id="vendors-map"
         title="U.S. Vendor Coverage Map"
-        subtitle={`${selectedGroup} vendor coverage by state. Every state is visible using VoterSpheres modeled baseline, with live FEC data layered on top where available.`}
+        subtitle="Geography totals reflect all matching imported records (not the service-group selector). Color indicates evidence depth, not operational readiness. Modeled references and loaded payee display-state rows are separate."
         right={
           <div className="vs-map-legend">
-            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#166534" }} /> Covered</span>
-            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#92400e" }} /> Thin</span>
-            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#7f1d1d" }} /> Gap</span>
+            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#166534" }} /> Reported evidence</span>
+            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#92400e" }} /> Limited evidence</span>
+            <span className="vs-legend-item"><span className="vs-legend-swatch" style={{ background: "#7f1d1d" }} /> Low evidence</span>
           </div>
         }
       >
         <div className="vs-vendor-map-shell">
           <div className="vs-vendor-map-frame">
-            {loading && fecLoading ? (
+            {fecLoading ? (
               <EmptyState text="Loading vendor coverage map..." />
             ) : (
               <ComposableMap
@@ -2417,13 +2160,13 @@ export default function Vendors() {
               }
               subtitle={
                 selectedStateCoverage
-                  ? `${selectedStateCoverage.state} | ${selectedGroup} | ${selectedStateCoverage.status.label}`
+                  ? `${selectedStateCoverage.state} | all-group geographic aggregate | ${selectedStateCoverage.status.label}`
                   : "Select a state on the map."
               }
               right={
                 selectedStateCoverage ? (
                   <Badge tone={selectedStateCoverage.status.tone}>
-                    {selectedStateCoverage.coverage_score}/100
+                    {selectedStateCoverage.coverage_score == null ? "—" : `${selectedStateCoverage.coverage_score}/100`}
                   </Badge>
                 ) : null
               }
@@ -2434,21 +2177,21 @@ export default function Vendors() {
                 <div className="vs-stack">
                   <div className="vs-grid-3">
                     <StatCard
-                      label="Live Vendors"
-                      value={selectedStateCoverage.live_vendor_count}
-                      delta="Imported / database"
+                      label="FEC Payee Groups"
+                      value={selectedStateCoverage.live_vendor_count ?? "—"}
+                      delta="Geographic aggregate · all groups"
                       tone="up"
                     />
                     <StatCard
-                      label="Total Records"
+                      label="Loaded Detail Rows"
                       value={selectedStateCoverage.vendor_count}
-                      delta="Live + modeled"
+                      delta="Selected group · assigned display state"
                       tone="up"
                     />
                     <StatCard
-                      label="Live Spend"
+                      label="Imported Spend"
                       value={fmtMoney(selectedStateCoverage.total_spend)}
-                      delta="FEC spend layer"
+                      delta="Geographic aggregate · all groups"
                       tone="up"
                     />
                   </div>
@@ -2477,7 +2220,7 @@ export default function Vendors() {
                       goToCommandCenter({
                         state: selectedStateCoverage.state,
                         coverage: selectedStateCoverage.status.label,
-                        score: String(selectedStateCoverage.coverage_score),
+                        score: selectedStateCoverage.coverage_score == null ? "" : String(selectedStateCoverage.coverage_score),
                         group: selectedGroup,
                         source: "vendor-network",
                       })
@@ -2498,8 +2241,8 @@ export default function Vendors() {
             </SectionCard>
 
             <SectionCard
-              title="Top Vendors in Selected State"
-              subtitle="Live records appear first; modeled records fill state coverage until live vendor data is available."
+              title="Loaded Payee Details & Planning References"
+              subtitle="Loaded payee groups assigned this display state, followed by planning-only modeled references. Payee spend may span states."
               right={<Badge tone="accent">{selectedStateCoverage?.vendors?.length || 0} records</Badge>}
             >
               <div className="vs-stack">
@@ -2528,20 +2271,20 @@ export default function Vendors() {
 
             <SectionCard
               title="Coverage Workflow"
-              subtitle="Use this state coverage signal to move directly into the operational workflow."
-              right={<Badge tone={selectedStateCoverage?.modeled ? "demo" : "active"}>{selectedStateCoverage?.modeled ? "Modeled" : "Live"}</Badge>}
+              subtitle="Review imported evidence and planning references; no operational coverage is inferred."
+              right={<Badge tone={selectedStateCoverage?.modeled ? "demo" : "active"}>{selectedStateCoverage?.modeled ? "Not observed" : "Reported evidence"}</Badge>}
             >
               {!selectedStateCoverage ? (
                 <EmptyState text="Select a state to see workflow actions." />
               ) : (
                 <div className="vs-stack">
                   <ResponsiveRow
-                    title={`${selectedStateCoverage.state_name} execution readiness`}
-                    subtitle={`${selectedStateCoverage.status.label} vendor coverage for ${selectedGroup}`}
+                    title={`${selectedStateCoverage.state_name} evidence review`}
+                    subtitle={`${selectedStateCoverage.status.label} in imported geography aggregates`}
                     meta={[
-                      { label: "Coverage Score", value: `${selectedStateCoverage.coverage_score}/100` },
-                      { label: "Live Vendors", value: selectedStateCoverage.live_vendor_count },
-                      { label: "Total Records", value: selectedStateCoverage.vendor_count },
+                      { label: "Evidence index", value: selectedStateCoverage.coverage_score == null ? "—" : `${selectedStateCoverage.coverage_score}/100` },
+                      { label: "FEC payee groups", value: selectedStateCoverage.live_vendor_count ?? "—" },
+                      { label: "Loaded detail rows", value: selectedStateCoverage.vendor_count },
                       { label: "Groups", value: selectedStateCoverage.categories.join(", ") || "None" },
                     ]}
                     right={<Badge tone={selectedStateCoverage.status.tone}>{selectedStateCoverage.status.label}</Badge>}
@@ -2579,7 +2322,7 @@ export default function Vendors() {
       <CollapsibleSection
         id="vendors-groups"
         title="Vendor Spend Groups"
-        subtitle="FEC-imported vendors and modeled baseline coverage organized by Mail, Digital, Media, Compliance, Consulting, and Events."
+        subtitle="Keyword classification of loaded FEC payee groups; subtotals are not full group totals. Open details for separate directory and modeled references."
         right={<Badge tone="info">6 groups</Badge>}
       >
         <div className="vs-grid-3">
@@ -2587,7 +2330,7 @@ export default function Vendors() {
             <VendorGroupCard
               key={group}
               group={group}
-              vendors={groupedVendors[group] || []}
+              vendors={spendGroupDetails({group,fecRows}).imported} ready={Boolean(fecData)}
               selected={selectedGroup === group}
               expanded={groupDetailsOpen && selectedGroup === group}
               onOpenGroup={openSpendGroup}
@@ -2609,12 +2352,14 @@ export default function Vendors() {
       <CollapsibleSection
         id="vendors-fec"
         title="FEC Vendor Spend Intelligence"
-        subtitle={`${selectedGroup || "All"} group: loaded campaign operating expenditure payees for the current filters.`}
-        right={<Badge tone={fecRows.length ? "active" : "demo"}>{fecLoading ? "Loading" : `${selectedFecGroupRows.length} FEC vendors`}</Badge>}
+        subtitle={`${selectedGroup || "All"} group: ${fecRows.length} of ${fecTotal ?? "—"} matching payee groups loaded before the group filter. Imported records only.`}
+        right={<Badge tone={fecRows.length ? "active" : "demo"}>{fecLoading ? "Loading" : fecError ? "Unavailable" : `${selectedFecGroupRows.length} loaded rows`}</Badge>}
       >
         <div className="vs-stack">
           {fecLoading ? (
             <EmptyState text="Loading FEC vendor spend intelligence..." />
+          ) : fecError ? (
+            <EmptyState text="Imported FEC spending unavailable." />
           ) : !selectedFecGroupRows.length ? (
             <EmptyState text="No loaded FEC vendor rows match this spend group and the current filters. This does not establish zero spending." />
           ) : (
@@ -2640,13 +2385,13 @@ export default function Vendors() {
 
       <div id="vendors-coverage" className="vs-vendor-balanced-grid">
         <SectionCard
-          title="Coverage Gaps"
-          subtitle="States with vendor coverage detected but not enough depth for operational readiness."
-          right={<Badge tone={gapStates.length ? "danger" : "active"}>{gapStates.length} gaps</Badge>}
+          title="Low Reported Evidence"
+          subtitle="Returned geographic groups with few reported payee names; not confirmed operational gaps."
+          right={<Badge tone={gapStates.length ? "danger" : "active"}>{fecData ? gapStates.length : "—"} shown</Badge>}
         >
           <div className="vs-stack">
             {!gapStates.length ? (
-              <EmptyState text="No coverage gaps detected for this group." />
+              <EmptyState text="No low-evidence geographic groups shown. Missing imports do not establish coverage." />
             ) : (
               <ShowMoreList
                 items={gapStates}
@@ -2666,13 +2411,13 @@ export default function Vendors() {
         </SectionCard>
 
         <SectionCard
-          title="Thin Coverage"
-          subtitle="States with some coverage that should be reinforced before execution pressure increases."
-          right={<Badge tone={thinStates.length ? "demo" : "active"}>{thinStates.length} watch</Badge>}
+          title="Limited Reported Evidence"
+          subtitle="Intermediate evidence depth in returned geographic groups; not supplier availability."
+          right={<Badge tone={thinStates.length ? "demo" : "active"}>{fecData ? thinStates.length : "—"} shown</Badge>}
         >
           <div className="vs-stack">
             {!thinStates.length ? (
-              <EmptyState text="No thin coverage states detected for this group." />
+              <EmptyState text="No intermediate-evidence geographic groups shown." />
             ) : (
               <ShowMoreList
                 items={thinStates}
@@ -2695,12 +2440,14 @@ export default function Vendors() {
       <div id="vendors-performance" className="vs-vendor-balanced-grid">
         <SectionCard
           title="FEC Spend Categories"
-          subtitle="Vendor services inferred from reported operating expenditure purposes."
+          subtitle="Server category aggregates across matching imported records, independent of the detail group selector."
           right={<Badge tone="info">{fecCategories.length} categories</Badge>}
         >
           <div className="vs-stack">
-            {!fecCategories.length ? (
-              <EmptyState text="No FEC spend categories available." />
+            {fecLoading || fecError ? (
+              <EmptyState text={fecLoading ? "Loading imported categories..." : "Imported categories unavailable."} />
+            ) : !fecCategories.length ? (
+              <EmptyState text="No imported categories visible for these filters." />
             ) : (
               <ShowMoreList
                 items={fecCategories}
@@ -2715,14 +2462,14 @@ export default function Vendors() {
 
         <SectionCard
           title="Top Vendor Performance"
-          subtitle="Vendor reliability modeled from internal MailOps history or FEC spend activity."
+          subtitle="Ratings from the separate operational performance endpoint; not measured FEC spending performance."
           right={<Badge tone="accent">{effectivePerformance.length} scored</Badge>}
         >
           <div className="vs-stack">
-            {performanceLoading && !fecRows.length ? (
+            {performanceLoading ? (
               <EmptyState text="Loading vendor performance..." />
             ) : !effectivePerformance.length ? (
-              <EmptyState text="No vendor performance history yet." />
+              <EmptyState text="No operational performance ratings available in this response." />
             ) : (
               <ShowMoreList
                 items={effectivePerformance}
@@ -2759,8 +2506,8 @@ export default function Vendors() {
     title={selectedGroup && selectedGroup !== "All" ? `${selectedGroup} Vendor Directory` : "Live Vendor Directory"}
             subtitle={
               filters.state
-                ? `Database and FEC-backed vendor network filtered to ${filters.state}.`
-                : "Database and FEC-backed vendor network with operating coverage and status."
+                ? `Operational directory rows filtered to ${filters.state}.`
+                : "Operational directory rows, separate from imported FEC payee groups."
             }
             right={<Badge tone="accent">{visibleRows.length} shown</Badge>}
           >
@@ -2768,7 +2515,7 @@ export default function Vendors() {
               {loading && fecLoading ? (
                 <EmptyState text="Loading vendors..." />
               ) : visibleRows.length === 0 ? (
-                <EmptyState text="No live vendors found; select a state on the map to inspect modeled coverage." />
+                <EmptyState text="No operational directory rows loaded for these filters." />
               ) : (
                 <ShowMoreList
                   items={visibleRows}
@@ -2805,13 +2552,15 @@ export default function Vendors() {
             subtitle="Open vendor coverage gaps that still require operational action."
             right={
               <Badge tone={gapCount ? "danger" : "accent"}>
-                {gapCount} active
+                {gapCount ?? "—"} reported
               </Badge>
             }
           >
             <div className="vs-stack">
-              {intelLoading && fecLoading ? (
+              {intelLoading ? (
                 <EmptyState text="Loading vendor intelligence..." />
+              ) : !effectiveIntel ? (
+                <EmptyState text="Operational gap report unavailable." />
               ) : !effectiveIntel?.gaps?.length ? (
                 <EmptyState text="No active vendor coverage gaps." />
               ) : (
@@ -2830,13 +2579,15 @@ export default function Vendors() {
           <SectionCard
             title="Resolved Gap History"
             subtitle="Vendor coverage gaps closed through completed execution tasks."
-            right={<Badge tone="active">{resolvedGapCount} resolved</Badge>}
+            right={<Badge tone="active">{resolvedGapCount ?? "—"} resolved</Badge>}
           >
             <div className="vs-stack">
               {intelLoading ? (
                 <EmptyState text="Loading resolved vendor history..." />
+              ) : !effectiveIntel ? (
+                <EmptyState text="Resolved gap history unavailable." />
               ) : !effectiveIntel?.resolved_gaps?.length ? (
-                <EmptyState text="No resolved vendor gaps yet." />
+                <EmptyState text="No resolved vendor gaps reported." />
               ) : (
                 <ShowMoreList
                   items={effectiveIntel.resolved_gaps}
@@ -2860,8 +2611,10 @@ export default function Vendors() {
             }
           >
             <div className="vs-stack">
-              {!effectiveIntel?.recommended_actions?.length ? (
-                <EmptyState text="No recommended vendor actions." />
+              {!effectiveIntel ? (
+                <EmptyState text={intelLoading ? "Loading vendor actions..." : "Operational recommendations unavailable."} />
+              ) : !effectiveIntel?.recommended_actions?.length ? (
+                <EmptyState text="No recommended vendor actions reported." />
               ) : (
                 <ShowMoreList
                   items={effectiveIntel.recommended_actions}
