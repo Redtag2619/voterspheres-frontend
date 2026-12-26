@@ -1,269 +1,99 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../services/api";
 import PageShell from "../components/ui/PageShell";
 import SectionCard from "../components/ui/SectionCard";
 import StatCard from "../components/ui/StatCard";
 import Badge from "../components/ui/Badge";
-import EmptyState from "../components/ui/EmptyState";
-import ResponsiveRow from "../components/ui/ResponsiveRow";
-import DemoBanner from "../components/ui/DemoBanner";
-import { useDemoMode } from "../context/DemoModeContext.jsx";
+import ConsultantMarketplaceLegacy from "./ConsultantMarketplaceLegacy";
+import { PAGE_SIZE, readConsultantDirectory, safeWebsite, safeContactHref, directoryError } from "../lib/consultantDirectoryRead.mjs";
 
-const fallbackData = {
-  results: [
-    { id: 1, name: "Red Tag Strategies", category: "General Consulting", state: "Louisiana", website: "https://example.com", email: "info@example.com", phone: "", status: "active", contact_status: "partial", contact_confidence: 70 },
-    { id: 2, name: "Capitol Campaign Group", category: "Media + Strategy", state: "Georgia", website: "https://example.com", email: "", phone: "", status: "active", contact_status: "partial", contact_confidence: 35 },
-    { id: 3, name: "Keystone Field Partners", category: "Field Operations", state: "Pennsylvania", website: "https://example.com", email: "", phone: "", status: "active", contact_status: "partial", contact_confidence: 35 },
-  ],
-  _demo: true,
-};
-
-function statusTone(value) {
-  const v = String(value || "").toLowerCase();
-  if (v === "active") return "active";
-  if (v === "featured") return "accent";
-  if (v === "watch") return "demo";
-  if (v === "complete") return "active";
-  if (v === "partial") return "warning";
-  if (v === "missing") return "danger";
-  return "default";
+const initialFilters={q:"",contact:"all",offset:0,limit:PAGE_SIZE};
+const format=n=>typeof n==="number"?n.toLocaleString("en-US"):"—";
+function SourceLink({url,children}){
+ const safe=safeWebsite(url);
+ return safe?<a href={safe} target="_blank" rel="noopener noreferrer" style={{textDecoration:"underline",overflowWrap:"anywhere"}}>{children}</a>:<span>{children} (link unavailable)</span>;
 }
-
-function confidenceTone(value) {
-  const score = Number(value || 0);
-  if (score >= 80) return "active";
-  if (score >= 50) return "warning";
-  if (score > 0) return "info";
-  return "danger";
+function Contact({type,value}){
+ const href=safeContactHref(type,value);
+ return <div style={{overflowWrap:"anywhere"}}><strong>{type==="phone"?"Phone":"Email"}:</strong>{" "}{href?<a href={href} style={{textDecoration:"underline"}}>{value}</a>:value||"Not recorded"}</div>;
 }
-
-function normalizeRows(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.results)) return payload.results;
-  return [];
+function ConsultantCard({row}){
+ const complete=row.contact_status==="complete";
+ return <article className="vs-card-muted" style={{padding:16,minWidth:0,display:"grid",gap:10}}>
+  <div style={{display:"flex",justifyContent:"space-between",alignItems:"start",gap:10,flexWrap:"wrap"}}>
+   <h3 style={{margin:0,fontSize:"1.1rem",overflowWrap:"anywhere"}}>{row.name}</h3>
+   <Badge tone={complete?"active":row.contact_status==="partial"?"warning":"default"}>{complete?"Phone + email":row.contact_status==="partial"?"One contact field":"No contact fields"}</Badge>
+  </div>
+  <div><SourceLink url={row.website}>Official website</SourceLink></div>
+  <Contact type="phone" value={row.phone}/><Contact type="email" value={row.email}/>
+  <details>
+   <summary style={{cursor:"pointer"}}>Directory sources</summary>
+   <div className="vs-stack" style={{paddingTop:8}}>
+    <div><SourceLink url={row.directory_source_url}>Curated directory source</SourceLink>{row.directory_source_date? " · Original source observation: "+row.directory_source_date:""}</div>
+    <div><SourceLink url={row.contact_source_urls.website}>Website source</SourceLink></div>
+    {row.phone&&<div><SourceLink url={row.contact_source_urls.phone}>Phone source</SourceLink></div>}
+    {row.email&&<div><SourceLink url={row.contact_source_urls.email}>Email source</SourceLink></div>}
+   </div>
+  </details>
+ </article>;
 }
-
-function normalizeState(value) {
-  return String(value || "").trim();
-}
-
-function safeUrl(value) {
-  if (!value) return "";
-  const next = String(value).trim();
-  if (!next) return "";
-  if (next.startsWith("http://") || next.startsWith("https://")) return next;
-  return `https://${next}`;
-}
-
-function ConsultantRow({ consultant, onEnrich, enriching }) {
-  const contactStatus = consultant.contact_status || "missing";
-  const contactConfidence = Number(consultant.contact_confidence || 0);
-  const website = safeUrl(consultant.website);
-  const email = consultant.email || "";
-  const phone = consultant.phone || "";
-
-  return (
-    <div className="vs-card-muted" style={{ padding: 14, display: "grid", gap: 12 }}>
-      <ResponsiveRow
-        title={consultant.name || consultant.firm_name || "Unnamed Consultant"}
-        subtitle={[consultant.state || "Unknown state", consultant.category || "Uncategorized"].filter(Boolean).join(" - ")}
-        meta={[
-          { label: "Category", value: consultant.category || "N/A" },
-          { label: "State", value: consultant.state || "N/A" },
-          { label: "Website", value: website || "N/A" },
-          { label: "Email", value: email || "N/A" },
-          { label: "Phone", value: phone || "N/A" },
-          { label: "Contact", value: contactStatus },
-          { label: "Confidence", value: `${contactConfidence}%` },
-          { label: "Influence", value: consultant.influence_score || 0 },
-        ]}
-        alert={String(consultant.status || "").toLowerCase() === "active" ? "vs-live-dot-success" : "vs-live-dot-warning"}
-        right={
-          <div className="vs-inline-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <Badge tone={statusTone(consultant.status)}>{consultant.status || "active"}</Badge>
-            <Badge tone={statusTone(contactStatus)}>Contact {contactStatus}</Badge>
-            <Badge tone={confidenceTone(contactConfidence)}>{contactConfidence}%</Badge>
-            <button type="button" className="vs-button vs-button-secondary" onClick={() => onEnrich(consultant)} disabled={enriching}>{enriching ? "Enriching..." : "Enrich Contact"}</button>
-          </div>
-        }
-      />
-
-      <div className="vs-chip-row">
-        {website ? <a className="vs-button vs-button-secondary" href={website} target="_blank" rel="noreferrer">Website</a> : null}
-        {email ? <a className="vs-button vs-button-secondary" href={`mailto:${email}`}>Email</a> : null}
-        {phone ? <a className="vs-button vs-button-secondary" href={`tel:${phone}`}>Call</a> : null}
-        {consultant.linkedin_url ? <a className="vs-button vs-button-secondary" href={safeUrl(consultant.linkedin_url)} target="_blank" rel="noreferrer">LinkedIn</a> : null}
-      </div>
-
-      {consultant.contact_source || consultant.contact_enriched_at ? (
-        <div style={{ color: "var(--vs-text-muted)", fontSize: 12, lineHeight: 1.45 }}>
-          Source: {consultant.contact_source || "N/A"}{consultant.contact_enriched_at ? ` - Updated ${String(consultant.contact_enriched_at).slice(0, 10)}` : ""}
-        </div>
-      ) : null}
+function CuratedDirectory(){
+ const [draft,setDraft]=useState("");
+ const [filters,setFilters]=useState(initialFilters);
+ const [revision,setRevision]=useState(0);
+ const [read,setRead]=useState(null);
+ const key=JSON.stringify([filters,revision]);
+ useEffect(()=>{
+  const controller=new AbortController();let active=true;
+  readConsultantDirectory(api,filters,controller.signal).then(data=>{
+   if(active)setRead({key,data});
+  }).catch(error=>{
+   if(active)setRead({key,error:directoryError(error)});
+  });
+  return ()=>{active=false;controller.abort();};
+ },[filters,revision,key]);
+ const current=read?.key===key?read:null;
+ const data=current?.data,summary=data?.summary;
+ const clear=()=>{setDraft("");setFilters({...initialFilters});};
+ function search(event){event.preventDefault();setFilters(f=>({...f,q:draft.trim(),offset:0}));}
+ return <>
+  <div className="vs-grid-4">
+   <StatCard label="Curated profiles" value={format(data?.unfiltered_total)} subtext="Vendor Network identities"/>
+   <StatCard label="Phone + email" value={format(summary?.both)} subtext="Both contact fields present"/>
+   <StatCard label="At least one contact" value={format(summary?.at_least_one)} subtext="Phone or email present"/>
+   <StatCard label="No contact fields" value={format(summary?.neither)} subtext="Website remains available"/>
+  </div>
+  <SectionCard title="Consultant directory" subtitle="Browse curated political consulting resources from the Vendor Network." right={<Badge tone={data?"active":current?.error?"warning":"default"}>{data?"Directory loaded":current?.error?"Unavailable":"Loading"}</Badge>}>
+   <p>Directory identities and stored contact provenance are reconciled against the curated inventory. Professional qualifications, current availability, contact delivery and FEC relationships are not independently verified. The directory is alphabetical, not a quality ranking.</p>
+   <form onSubmit={search} className="vs-stack">
+    <div className="vs-grid-2">
+     <label>Firm name<input className="vs-input" value={draft} maxLength={120} onChange={e=>setDraft(e.target.value)} placeholder="Search by firm name" /></label>
+     <label>Contact fields<select className="vs-select" value={filters.contact} onChange={e=>setFilters(f=>({...f,contact:e.target.value,offset:0}))}>
+      <option value="all">All profiles</option><option value="complete">Phone and email</option><option value="partial">One contact field</option><option value="missing">Neither field</option>
+     </select></label>
     </div>
-  );
+    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="vs-button" type="submit">Search</button><button className="vs-button vs-button-secondary" type="button" onClick={clear}>Clear filters</button></div>
+   </form>
+   {!current?<p role="status">Loading consultant directory…</p>:current.error?<div role="alert" className="vs-banner vs-banner-danger">{current.error} <button className="vs-button vs-button-secondary" type="button" onClick={()=>setRevision(v=>v+1)}>Retry</button></div>:<>
+    {data.held_profiles>0&&<p role="status">{format(data.held_profiles)} profiles withheld for directory review.</p>}
+    <p aria-live="polite">{data.results.length? ("Showing "+format(data.offset+1)+"–"+format(data.offset+data.results.length)+" of "+format(data.total)+" matching profiles") : data.total?"No profiles on this page. Return to the previous page or clear filters.":"No curated profiles match these filters."}</p>
+    <div className="vs-grid-2">{data.results.map(row=><ConsultantCard key={row.directory_key} row={row}/>)}</div>
+    <div style={{display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap",marginTop:16}}>
+     <button type="button" className="vs-button vs-button-secondary" disabled={filters.offset===0} onClick={()=>setFilters(f=>({...f,offset:Math.max(0,f.offset-f.limit)}))}>Previous</button>
+     <button type="button" className="vs-button" disabled={!data.has_more} onClick={()=>setFilters(f=>({...f,offset:f.offset+f.limit}))}>Next</button>
+    </div>
+   </>}
+  </SectionCard>
+ </>;
 }
-
-export default function ConsultantMarketplace() {
-  const { demoMode } = useDemoMode();
-  const [loading, setLoading] = useState(true);
-  const [enrichingAll, setEnrichingAll] = useState(false);
-  const [enrichingById, setEnrichingById] = useState({});
-  const [error, setError] = useState("");
-  const [consultantData, setConsultantData] = useState(fallbackData);
-  const [contactStatus, setContactStatus] = useState(null);
-  const [isDemoData, setIsDemoData] = useState(Boolean(fallbackData._demo));
-  const [localFilters, setLocalFilters] = useState({ search: "", state: "", category: "", status: "", contact_status: "" });
-
-  async function loadContactStatus() {
-    try {
-      const result = await api.get("/consultants/contact-enrichment/status").then((r) => r.data);
-      setContactStatus(result || null);
-    } catch {
-      setContactStatus(null);
-    }
-  }
-
-  async function loadConsultants() {
-    try {
-      setLoading(true);
-      setError("");
-      const params = { limit: 250 };
-      if (localFilters.state) params.state = localFilters.state;
-      if (localFilters.search.trim()) params.search = localFilters.search.trim();
-      if (localFilters.category.trim()) params.category = localFilters.category.trim();
-      if (localFilters.status.trim()) params.status = localFilters.status.trim();
-      const data = api.consultants ? await api.consultants(params) : await api.get("/consultants", { params }).then((r) => r.data);
-      setConsultantData(data || fallbackData);
-      setIsDemoData(Boolean(data?._demo || data?.demo));
-      await loadContactStatus();
-    } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Failed to load consultants");
-      setConsultantData(fallbackData);
-      setIsDemoData(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => { loadConsultants(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [localFilters.search, localFilters.state, localFilters.category, localFilters.status]);
-
-  async function enrichOne(consultant) {
-    const id = consultant?.id;
-    if (!id) return;
-    try {
-      setEnrichingById((prev) => ({ ...prev, [id]: true }));
-      await api.post(`/consultants/contact-enrichment/${id}`, {});
-      await loadConsultants();
-    } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Failed to enrich consultant contact.");
-    } finally {
-      setEnrichingById((prev) => ({ ...prev, [id]: false }));
-    }
-  }
-
-  async function enrichVisible() {
-    try {
-      setEnrichingAll(true);
-      await api.post("/consultants/contact-enrichment/run", { limit: 100, state: localFilters.state || "" });
-      await loadConsultants();
-    } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Failed to run contact enrichment.");
-    } finally {
-      setEnrichingAll(false);
-    }
-  }
-
-  const allRows = useMemo(() => normalizeRows(consultantData), [consultantData]);
-  const filteredResults = useMemo(() => {
-    let rows = allRows;
-    if (localFilters.state) rows = rows.filter((row) => normalizeState(row.state).toLowerCase() === normalizeState(localFilters.state).toLowerCase());
-    if (localFilters.search.trim()) {
-      const q = localFilters.search.trim().toLowerCase();
-      rows = rows.filter((row) => String(row.name || "").toLowerCase().includes(q) || String(row.firm_name || "").toLowerCase().includes(q) || String(row.category || "").toLowerCase().includes(q) || String(row.state || "").toLowerCase().includes(q) || String(row.email || "").toLowerCase().includes(q) || String(row.website || "").toLowerCase().includes(q));
-    }
-    if (localFilters.category.trim()) rows = rows.filter((row) => String(row.category || "").toLowerCase() === localFilters.category.trim().toLowerCase());
-    if (localFilters.status.trim()) rows = rows.filter((row) => String(row.status || "").toLowerCase() === localFilters.status.trim().toLowerCase());
-    if (localFilters.contact_status.trim()) rows = rows.filter((row) => String(row.contact_status || "missing").toLowerCase() === localFilters.contact_status.trim().toLowerCase());
-    return rows;
-  }, [allRows, localFilters]);
-
-  const summary = useMemo(() => {
-    const categories = new Set(filteredResults.map((row) => row.category).filter(Boolean));
-    const states = new Set(filteredResults.map((row) => row.state).filter(Boolean));
-    const activeCount = filteredResults.filter((row) => String(row.status || "").toLowerCase() === "active").length;
-    const completeContacts = filteredResults.filter((row) => String(row.contact_status || "").toLowerCase() === "complete").length;
-    const partialContacts = filteredResults.filter((row) => String(row.contact_status || "").toLowerCase() === "partial").length;
-    const missingContacts = filteredResults.filter((row) => !row.contact_status || String(row.contact_status || "").toLowerCase() === "missing").length;
-    return { total: filteredResults.length, categories: categories.size, states: states.size, active: activeCount, completeContacts, partialContacts, missingContacts };
-  }, [filteredResults]);
-
-  const stateOptions = useMemo(() => Array.from(new Set(allRows.map((row) => row.state).filter(Boolean))).sort(), [allRows]);
-  const categoryOptions = useMemo(() => Array.from(new Set(allRows.map((row) => row.category).filter(Boolean))).sort(), [allRows]);
-  const statusOptions = useMemo(() => Array.from(new Set(allRows.map((row) => row.status || "active").filter(Boolean))).sort(), [allRows]);
-  const contactSummary = contactStatus?.summary || {};
-
-  return (
-    <PageShell
-      eyebrow="Consultant Marketplace"
-      title="Find the consulting partners behind campaign execution."
-      description="Browse consulting firms, campaign specialists, strategic operators, and enriched consultant contact records."
-      demo={demoMode}
-      demoText="Global Demo Mode is active. This module can render fallback consultant data when live endpoints are unavailable."
-      tickerItems={[{ label: "Consultants", value: `${summary.total}`, dotClass: "vs-live-dot-success" }, { label: "States", value: `${summary.states}`, dotClass: "vs-live-dot-warning" }, { label: "Complete Contacts", value: `${summary.completeContacts}`, dotClass: "vs-live-dot" }]}
-    >
-      <DemoBanner active={isDemoData} text="Demo consultant marketplace data is active for this module." />
-      {error ? <div className="vs-banner vs-banner-danger">{error}</div> : null}
-
-      <div className="vs-grid-4">
-        <StatCard label="Visible Consultants" value={summary.total} subtext="Results in current view" />
-        <StatCard label="Complete Contacts" value={summary.completeContacts} subtext={`${summary.partialContacts} partial`} />
-        <StatCard label="Missing Contacts" value={summary.missingContacts} subtext="Needs enrichment" />
-        <StatCard label="Avg Confidence" value={`${contactSummary.avg_contact_confidence || 0}%`} subtext="All consultant contacts" />
-      </div>
-
-      <SectionCard
-        title="Marketplace Filters"
-        subtitle="Search and filter consultants across all imported states and contact enrichment status."
-        right={
-          <div className="vs-inline-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="vs-button vs-button-secondary" onClick={() => setLocalFilters({ search: "", state: "", category: "", status: "", contact_status: "" })}>Clear Filters</button>
-            <button type="button" className="vs-button" onClick={enrichVisible} disabled={enrichingAll}>{enrichingAll ? "Enriching..." : "Enrich Visible"}</button>
-          </div>
-        }
-      >
-        <div className="vs-grid-2">
-          <input className="vs-input" value={localFilters.search} onChange={(e) => setLocalFilters((prev) => ({ ...prev, search: e.target.value }))} placeholder="Search consultant, email, website, category, or state..." />
-          <select className="vs-select" value={localFilters.state} onChange={(e) => setLocalFilters((prev) => ({ ...prev, state: e.target.value }))}>
-            <option value="">All states</option>
-            {stateOptions.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </div>
-
-        <div className="vs-grid-3" style={{ marginTop: "12px" }}>
-          <select className="vs-select" value={localFilters.category} onChange={(e) => setLocalFilters((prev) => ({ ...prev, category: e.target.value }))}>
-            <option value="">All categories</option>
-            {categoryOptions.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select className="vs-select" value={localFilters.status} onChange={(e) => setLocalFilters((prev) => ({ ...prev, status: e.target.value }))}>
-            <option value="">All statuses</option>
-            {statusOptions.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select className="vs-select" value={localFilters.contact_status} onChange={(e) => setLocalFilters((prev) => ({ ...prev, contact_status: e.target.value }))}>
-            <option value="">All contact statuses</option>
-            <option value="complete">Complete</option>
-            <option value="partial">Partial</option>
-            <option value="missing">Missing</option>
-          </select>
-        </div>
-      </SectionCard>
-
-      <SectionCard title="Consultant Directory" subtitle="Campaign consulting firms and specialists across the selected marketplace filters." right={<Badge tone={isDemoData ? "demo" : "active"}>{isDemoData ? "Demo Data" : "Live Data"}</Badge>}>
-        <div className="vs-stack">
-          {loading ? <EmptyState text="Loading consultant marketplace..." /> : !filteredResults.length ? <EmptyState text="No consultants match the active filters." /> : filteredResults.map((consultant) => <ConsultantRow key={consultant.id || consultant.name} consultant={consultant} onEnrich={enrichOne} enriching={Boolean(enrichingById[consultant.id])} />)}
-        </div>
-      </SectionCard>
-    </PageShell>
-  );
+export default function ConsultantMarketplace(){
+ const [legacy,setLegacy]=useState(false);
+ const controls=<div style={{display:"flex",gap:8,flexWrap:"wrap",paddingBlock:8}}>
+  <button type="button" aria-pressed={!legacy} className={legacy?"vs-button vs-button-secondary":"vs-button"} onClick={()=>setLegacy(false)}>Curated directory</button>
+  <button type="button" aria-pressed={legacy} className={legacy?"vs-button":"vs-button vs-button-secondary"} onClick={()=>setLegacy(true)}>Historical consultant data</button>
+ </div>;
+ if(legacy)return <>{controls}<div className="vs-banner" style={{marginBottom:12}}>Historical imported records may include repeated names, non-consultant payees and demo data. This is not the curated firm directory. Existing enrichment tools act on historical records only.</div><ConsultantMarketplaceLegacy/></>;
+ return <PageShell eyebrow="Consultant Marketplace" title="Political consulting resources" description="Explore curated U.S. political consulting firm profiles and their recorded contact sources.">
+  {controls}<CuratedDirectory/>
+ </PageShell>;
 }
-
