@@ -408,7 +408,7 @@ export default function Pricing() {
         {[
           ["Can we change plans later?", "Yes. Your organization can move to a higher operating tier as its reporting, intelligence, or execution needs expand."],
           ["Is onboarding included?", "Every plan includes guided account setup. Enterprise adds a white-glove rollout for leadership, operations, command workflows, and MailOps."],
-          ["Is VoterSpheres secure?", "VoterSpheres uses authenticated workspaces and role-aware access. Confirm your production security, privacy, retention, and compliance terms before public launch."],
+          ["Is VoterSpheres secure?", "VoterSpheres requires sign-in to access workspace features. Please review our Privacy Policy and Terms of Service for more information."],
         ].map(([question, answer]) => (
           <div className="vs-card" key={question} style={{ padding: "18px" }}>
             <div style={{ fontSize: "14px", fontWeight: 800 }}>{question}</div>
@@ -423,7 +423,7 @@ export default function Pricing() {
         <p style={{ maxWidth: "680px", margin: "10px auto 18px", color: "var(--vs-text-muted)", fontSize: "12px", lineHeight: 1.7 }}>
           We can walk through your campaigns, team structure, reporting requirements, and intelligence workflows before you select a plan.
         </p>
-        <Link to="/#request-access" className="vs-button vs-button-primary">Request a product demo</Link>
+        <a href="/#request-demo" className="vs-button vs-button-primary">Request a product demo</a>
       </div>
     </PublicPageShell>
   );

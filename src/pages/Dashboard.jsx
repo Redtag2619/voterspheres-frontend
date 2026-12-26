@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../services/api";
+import { dashboardCount, dashboardEmptyText, dashboardErrorMessage, dashboardMoney, dashboardPresentation, emptyDashboardData, readDashboard } from "../lib/dashboardReadState.mjs";
 import PageShell from "../components/ui/PageShell";
 import SectionCard from "../components/ui/SectionCard";
 import StatCard from "../components/ui/StatCard";
@@ -13,7 +14,7 @@ import ShowMoreList from "../components/ui/ShowMoreList";
 import { useExecutiveFilters } from "../context/ExecutiveFiltersContext.jsx";
 
 function formatMoney(value) {
-  return `$${Number(value || 0).toLocaleString()}`;
+  return dashboardMoney(value);
 }
 
 function formatDateTime(value) {
@@ -25,19 +26,7 @@ function formatDateTime(value) {
   return date.toLocaleString();
 }
 
-const fallbackData = {
-  metrics: [
-    { label: "Fundraising Leaders", value: "0", delta: "Waiting on live dashboard", tone: "up" },
-    { label: "Receipts Modeled", value: "$0", delta: "Waiting on live dashboard", tone: "up" },
-    { label: "Cash On Hand", value: "$0", delta: "Waiting on live dashboard", tone: "up" },
-    { label: "Average Raise", value: "$0", delta: "Waiting on live dashboard", tone: "up" }
-  ],
-  feed: [],
-  battlegrounds: [],
-  leaderboard: [],
-  vendors: [],
-  fundraisingSummary: null
-};
+const fallbackData = emptyDashboardData();
 
 function severityTone(value) {
   const v = String(value || "").toLowerCase();
@@ -253,7 +242,7 @@ function BattlegroundCard({ row, onOpenIntelligence }) {
         <div>
           <div className="vs-stat-label">Receipts</div>
           <div style={{ marginTop: "4px", fontSize: "13px", fontWeight: 700, lineHeight: 1.2 }}>
-            {formatMoney(row.receipts || 0)}
+            {formatMoney(row.receipts)}
           </div>
         </div>
 
@@ -337,14 +326,14 @@ function FundraisingLeaderCard({ row }) {
         <div>
           <div className="vs-stat-label">Receipts</div>
           <div style={{ marginTop: "4px", fontSize: "16px", fontWeight: 800, lineHeight: 1.15 }}>
-            {formatMoney(row.receipts || 0)}
+            {formatMoney(row.receipts)}
           </div>
         </div>
 
         <div>
           <div className="vs-stat-label">Cash</div>
           <div style={{ marginTop: "4px", fontSize: "16px", fontWeight: 800, lineHeight: 1.15 }}>
-            {formatMoney(row.cash_on_hand || 0)}
+            {formatMoney(row.cash_on_hand)}
           </div>
         </div>
 
@@ -415,7 +404,7 @@ function VendorCard({ vendor }) {
         <div>
           <div className="vs-stat-label">Contract</div>
           <div style={{ marginTop: "4px", fontSize: "16px", fontWeight: 800, lineHeight: 1.15 }}>
-            {formatMoney(vendor.contract_value || 0)}
+            {formatMoney(vendor.contract_value)}
           </div>
         </div>
 
@@ -514,8 +503,10 @@ function DashboardExecutiveHeader({
   topBattleground,
   topLeader,
   loading,
+  dataStatus,
   onRefresh,
 }) {
+  const view = dashboardPresentation(loading, dataStatus);
   const readinessScore = Math.max(
     5,
     Math.min(
@@ -535,37 +526,37 @@ function DashboardExecutiveHeader({
     <div className="dash-exec-ribbon" id="dashboard-overview">
       <div className="dash-exec-copy">
         <span>Executive Campaign Readiness</span>
-        <strong>{readinessScore}% Ready</strong>
+        <strong>{view.scoreAllowed && (filteredFeed.length || filteredBattlegrounds.length || filteredLeaderboard.length || filteredVendors.length) ? `${readinessScore}% Modeled readiness` : view.status === "ready" ? "No matching readiness records" : view.label}</strong>
         <p>
           VoterSpheres command landing page for threats, battlegrounds, fundraising,
           vendor readiness, candidate intelligence, and operational escalation.
         </p>
 
         <div className="dash-exec-badges">
-          <Badge tone={highSeverityCount ? "danger" : "active"}>{highSeverityCount} High Threats</Badge>
-          <Badge tone="accent">{filteredBattlegrounds.length} Battlegrounds</Badge>
-          <Badge tone="info">{filteredLeaderboard.length} Finance Leaders</Badge>
-          <Badge tone={filteredVendors.length ? "active" : "demo"}>{filteredVendors.length} Vendors</Badge>
-          {topBattleground ? <Badge tone={riskTone(topBattleground.risk)}>{topBattleground.race}</Badge> : null}
+          <Badge tone={view.complete ? (highSeverityCount ? "danger" : "active") : "demo"}>{view.status === "ready" ? `${highSeverityCount} High Alerts` : view.status === "empty" ? "No source records" : "Threat count unavailable"}</Badge>
+          <Badge tone="accent">{dashboardCount(view, filteredBattlegrounds.length, " Battlegrounds")}</Badge>
+          <Badge tone="info">{dashboardCount(view, filteredLeaderboard.length, " Finance Leaders")}</Badge>
+          <Badge tone={view.complete && filteredVendors.length ? "active" : "demo"}>{dashboardCount(view, filteredVendors.length, " Vendors")}</Badge>
+          {view.complete && topBattleground ? <Badge tone={riskTone(topBattleground.risk)}>{topBattleground.race}</Badge> : null}
         </div>
       </div>
 
       <div className="dash-exec-grid">
         <div>
           <span>Executive Feed</span>
-          <strong>{filteredFeed.length}</strong>
+          <strong>{dashboardCount(view, filteredFeed.length)}</strong>
         </div>
         <div>
           <span>Top Battleground</span>
-          <strong>{topBattleground?.state || "None"}</strong>
+          <strong>{view.complete ? (topBattleground?.state || "None") : "—"}</strong>
         </div>
         <div>
           <span>Lead Fundraiser</span>
-          <strong>{topLeader?.name || "None"}</strong>
+          <strong>{view.complete ? (topLeader?.name || "None") : "—"}</strong>
         </div>
         <div>
           <span>Live Status</span>
-          <strong>{loading ? "Loading" : "Ready"}</strong>
+          <strong>{view.label}</strong>
         </div>
       </div>
 
@@ -607,39 +598,46 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dashboardData, setDashboardData] = useState(fallbackData);
+  const activeRequest = useRef(null);
+  const view = dashboardPresentation(loading, error ? "unavailable" : dashboardData.data_status);
   const { filters, setFilters, clearFilters } = useExecutiveFilters();
 
   const demoMode =
     typeof window !== "undefined" &&
     localStorage.getItem("vs_demo_mode") === "1";
 
-  async function loadDashboard() {
+  const loadDashboard = useCallback(async () => {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setLoading(true);
+    setError("");
+    setDashboardData(emptyDashboardData());
     try {
-      setLoading(true);
-      setError("");
-
-      const dashboardRes = await api.get("/intelligence/dashboard", { timeout: 8000 });
-      const payload = dashboardRes?.data || {};
-
-      setDashboardData({
-        metrics: Array.isArray(payload.metrics) ? payload.metrics : fallbackData.metrics,
-        feed: Array.isArray(payload.feed) ? payload.feed : [],
-        battlegrounds: Array.isArray(payload.battlegrounds) ? payload.battlegrounds : [],
-        leaderboard: Array.isArray(payload.leaderboard) ? payload.leaderboard : [],
-        vendors: Array.isArray(payload.vendors) ? payload.vendors : [],
-        fundraisingSummary: payload.fundraisingSummary || null
-      });
+      const data = await readDashboard(api, controller.signal);
+      if (activeRequest.current !== controller || controller.signal.aborted) return;
+      setDashboardData(data);
+      if (data.data_status === "unavailable") setError("Dashboard data is unavailable. Refresh Dashboard to retry.");
     } catch (err) {
-      setError(err?.response?.data?.error || err?.message || "Failed to load dashboard");
-      setDashboardData(fallbackData);
+      if (activeRequest.current !== controller || controller.signal.aborted) return;
+      setDashboardData(emptyDashboardData("unavailable"));
+      setError(dashboardErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+    return () => {
+      const controller = activeRequest.current;
+      activeRequest.current = null;
+      controller?.abort();
+    };
+  }, [loadDashboard]);
 
   const allRecords = useMemo(
     () => [
@@ -684,10 +682,10 @@ export default function Dashboard() {
   const topLeader = filteredLeaderboard[0] || null;
   const topVendors = filteredVendors.slice(0, 3);
 
-  const flagshipValue = topBattleground?.probability || dashboardData.metrics?.[0]?.value || "61.8";
-  const flagshipDelta = topBattleground
-    ? `${topBattleground.momentum} momentum • ${topBattleground.priority}`
-    : dashboardData.metrics?.[0]?.delta || "+3.1 vs last cycle";
+  const flagshipValue = view.complete && topBattleground?.probability != null ? topBattleground.probability : "—";
+  const flagshipDelta = !view.complete
+    ? view.label
+    : topBattleground?.probability != null ? [topBattleground.momentum, topBattleground.priority].filter(Boolean).join(" · ") || "Reported probability" : "Probability not reported";
 
   function openCandidateIntelligence(row) {
     const params = new URLSearchParams();
@@ -711,10 +709,10 @@ export default function Dashboard() {
     { id: "dashboard-filters", label: "Filters" },
     { id: "dashboard-command", label: "Command" },
     { id: "dashboard-metrics", label: "Metrics" },
-    { id: "dashboard-feed", label: "Threats", badge: filteredFeed.length },
-    { id: "dashboard-battlegrounds", label: "Battlegrounds", badge: filteredBattlegrounds.length },
-    { id: "dashboard-fundraising", label: "Fundraising", badge: filteredLeaderboard.length },
-    { id: "dashboard-vendors", label: "Vendors", badge: filteredVendors.length },
+    { id: "dashboard-feed", label: "Threats", badge: view.complete ? filteredFeed.length : undefined },
+    { id: "dashboard-battlegrounds", label: "Battlegrounds", badge: view.complete ? filteredBattlegrounds.length : undefined },
+    { id: "dashboard-fundraising", label: "Fundraising", badge: view.complete ? filteredLeaderboard.length : undefined },
+    { id: "dashboard-vendors", label: "Vendors", badge: view.complete ? filteredVendors.length : undefined },
     { id: "dashboard-actions", label: "Actions" },
   ];
 
@@ -726,9 +724,9 @@ export default function Dashboard() {
       demo={demoMode}
       demoText="Demo campaign is live. Fundraising, alert activity, battleground movement, and vendors are preloaded for presentation."
       tickerItems={[
-        { label: "Threats", value: `${highSeverityCount} high`, dotClass: "vs-live-dot" },
-        { label: "Battlegrounds", value: `${filteredBattlegrounds.length} tracked`, dotClass: "vs-live-dot-warning" },
-        { label: "Vendors", value: `${topVendors.length} active`, dotClass: "vs-live-dot-success" }
+        { label: "Threats", value: dashboardCount(view, highSeverityCount, " high"), dotClass: view.complete ? "vs-live-dot" : "vs-live-dot-warning" },
+        { label: "Battlegrounds", value: dashboardCount(view, filteredBattlegrounds.length, " tracked"), dotClass: "vs-live-dot-warning" },
+        { label: "Vendors", value: dashboardCount(view, filteredVendors.length, " loaded"), dotClass: view.complete ? "vs-live-dot-success" : "vs-live-dot-warning" }
       ]}
     >
       <style>{`
@@ -862,12 +860,19 @@ export default function Dashboard() {
           topBattleground={topBattleground}
           topLeader={topLeader}
           loading={loading}
+          dataStatus={view.status}
           onRefresh={loadDashboard}
         />
         <ExecutivePageNav sections={navSections} />
       </div>
 
-      {error ? <div className="vs-banner vs-banner-danger">{error}</div> : null}
+      {error ? <div className="vs-banner vs-banner-danger" role="alert">{error} <button type="button" className="vs-button vs-button-secondary" onClick={loadDashboard} disabled={loading}>Retry dashboard</button></div> : null}
+      {!loading && !view.complete && !error ? (
+        <div className="vs-banner vs-banner-danger" role="status">
+          {view.status === "unknown" ? "Source health is unverified. Returned rows may be viewed, but coverage is not established." : "Some dashboard sources are unavailable. Returned rows are partial; no aggregate readiness or zero-record conclusion is reported."}
+          {(dashboardData.source_status || []).filter(item => ["error", "failed", "unavailable", "degraded", "unknown"].includes(String(item.status || "").toLowerCase())).map((item, index) => <div key={index}>{typeof item.source === "string" ? item.source.slice(0, 80) : "Source"}: unavailable or incomplete</div>)}
+        </div>
+      ) : null}
 
       <div id="dashboard-filters">
       <SectionCard
@@ -921,16 +926,16 @@ export default function Dashboard() {
         title="Executive Command Summary"
         subtitle="Top battleground probability, threat pressure, and lead fundraising signal."
         defaultOpen
-        right={<Badge tone={highSeverityCount ? "danger" : "active"}>{highSeverityCount ? "Escalated" : "Stable"}</Badge>}
+        right={<Badge tone={view.status === "ready" ? (highSeverityCount ? "danger" : "active") : "demo"}>{view.status === "ready" ? (highSeverityCount ? "Escalated" : "No high alerts in loaded feed") : view.label}</Badge>}
       >
       <div className="dash-hero-layout">
         <HeroFlagshipCard
           headline="Flagship KPI • Top Battleground Probability"
           value={flagshipValue}
           delta={flagshipDelta}
-          tone="up"
+          tone={view.scoreAllowed ? "up" : "down"}
           subline={
-            topBattleground
+            !view.complete ? "Current battleground probability cannot be established." : topBattleground
               ? `${topBattleground.race} is currently the top executive race signal on the board, carrying ${String(topBattleground.risk || "").toLowerCase()} pressure and ${String(topBattleground.priority || "").toLowerCase()} priority.`
               : "No battleground matches the current executive filter set."
           }
@@ -939,24 +944,24 @@ export default function Dashboard() {
         <div style={{ display: "grid", gap: "16px" }}>
           <SecondaryRailCard
             label="Threat Pressure"
-            value={highSeverityCount ? `${highSeverityCount} High` : "Contained"}
+            value={view.status === "ready" ? (highSeverityCount ? `${highSeverityCount} High` : "No high alerts") : "—"}
             subtext="Current threat environment across the filtered executive feed."
-            badge={highSeverityCount ? "Escalated" : "Stable"}
-            badgeTone={highSeverityCount ? "danger" : "active"}
-            dotClass={highSeverityCount ? "vs-live-dot" : "vs-live-dot-success"}
+            badge={view.status === "ready" ? (highSeverityCount ? "Escalated" : "Loaded feed") : view.label}
+            badgeTone={view.status === "ready" ? (highSeverityCount ? "danger" : "active") : "demo"}
+            dotClass={view.status === "ready" && !highSeverityCount ? "vs-live-dot-success" : "vs-live-dot-warning"}
           />
 
           <SecondaryRailCard
             label="Lead Fundraiser"
-            value={topLeader ? topLeader.name : "No leader"}
+            value={view.complete ? (topLeader ? topLeader.name : "No leader") : "—"}
             subtext={
-              topLeader
-                ? `${formatMoney(topLeader.receipts || 0)} receipts • ${formatMoney(topLeader.cash_on_hand || 0)} cash on hand`
+              !view.complete ? "The leading fundraiser cannot be established from incomplete sources." : topLeader
+                ? `${formatMoney(topLeader.receipts)} receipts • ${formatMoney(topLeader.cash_on_hand)} cash on hand`
                 : "No fundraising leader matches the current filters."
             }
-            badge={topLeader ? `#${topLeader.rank}` : "N/A"}
-            badgeTone="accent"
-            dotClass="vs-live-dot-success"
+            badge={view.complete && topLeader ? `#${topLeader.rank}` : view.complete ? "N/A" : view.label}
+            badgeTone={view.complete ? "accent" : "demo"}
+            dotClass={view.complete ? "vs-live-dot-success" : "vs-live-dot-warning"}
           />
         </div>
       </div>
@@ -967,10 +972,10 @@ export default function Dashboard() {
         title="Executive KPI Dashboard"
         subtitle="Live metrics from the intelligence dashboard API."
         defaultOpen
-        right={<Badge tone="active">{(dashboardData.metrics || []).length} Metrics</Badge>}
+        right={<Badge tone={view.complete ? "active" : "demo"}>{view.complete ? `${dashboardData.metrics.length} Metrics` : view.label}</Badge>}
       >
-      <div className="vs-grid-4">
-        {(dashboardData.metrics || []).map((metric, index) => (
+      {view.status !== "ready" || !dashboardData.metrics.length ? <EmptyState text={dashboardEmptyText(view, "No metrics were reported.")} /> : <div className="vs-grid-4">
+        {dashboardData.metrics.map((metric, index) => (
           <StatCard
             key={`${metric.label}-${index}`}
             label={metric.label}
@@ -979,7 +984,7 @@ export default function Dashboard() {
             tone={metric.tone}
           />
         ))}
-      </div>
+      </div>}
       </CollapsibleSection>
 
       <div className="dash-main-layout">
@@ -987,13 +992,13 @@ export default function Dashboard() {
         <SectionCard
           title="Executive Feed"
           subtitle="Top developments leadership should see first."
-          right={<Badge tone="danger">{highSeverityCount} high priority</Badge>}
+          right={<Badge tone={view.complete ? "danger" : "demo"}>{view.complete ? dashboardCount(view, highSeverityCount, " high priority") : view.label}</Badge>}
         >
           <div className="vs-stack">
             {loading ? (
               <EmptyState text="Loading executive feed..." />
             ) : !filteredFeed.length ? (
-              <EmptyState text="No feed items match the active filters." />
+              <EmptyState text={dashboardEmptyText(view, "No feed items match the active filters.")} />
             ) : (
               <ShowMoreList
                 items={filteredFeed}
@@ -1011,13 +1016,13 @@ export default function Dashboard() {
         <SectionCard
           title="Top Battlegrounds"
           subtitle="Highest-pressure races right now. Jump directly into candidate intelligence."
-          right={<Badge tone="warning">{filteredBattlegrounds.length} active</Badge>}
+          right={<Badge tone={view.complete ? "warning" : "demo"}>{view.complete ? dashboardCount(view, filteredBattlegrounds.length, " active") : view.label}</Badge>}
         >
           <div className="vs-stack">
             {loading ? (
               <EmptyState text="Loading battlegrounds..." />
             ) : !filteredBattlegrounds.length ? (
-              <EmptyState text="No battlegrounds match the active filters." />
+              <EmptyState text={dashboardEmptyText(view, "No battlegrounds match the active filters.")} />
             ) : (
               <ShowMoreList
                 items={filteredBattlegrounds}
@@ -1042,13 +1047,13 @@ export default function Dashboard() {
         <SectionCard
           title="Fundraising Leaders"
           subtitle={`Top candidates by receipts and reserve strength. Last synced: ${formatDateTime(dashboardData.fundraisingSummary?.last_synced_at)}`}
-          right={<Badge tone="info">{filteredLeaderboard.length} tracked</Badge>}
+          right={<Badge tone={view.complete ? "info" : "demo"}>{view.complete ? dashboardCount(view, filteredLeaderboard.length, " tracked") : view.label}</Badge>}
         >
           <div className="vs-stack">
             {loading ? (
               <EmptyState text="Loading fundraising leaderboard..." />
             ) : !filteredLeaderboard.length ? (
-              <EmptyState text="No fundraising leaders match the active filters." />
+              <EmptyState text={dashboardEmptyText(view, "No fundraising leaders match the active filters.")} />
             ) : (
               <ShowMoreList
                 items={filteredLeaderboard}
@@ -1066,13 +1071,13 @@ export default function Dashboard() {
         <SectionCard
           title="Operational Vendors"
           subtitle="Current campaign partners and readiness."
-          right={<Badge tone="active">{topVendors.length} active</Badge>}
+          right={<Badge tone={view.complete ? "active" : "demo"}>{view.complete ? dashboardCount(view, topVendors.length, " active") : view.label}</Badge>}
         >
           <div className="vs-stack">
             {loading ? (
               <EmptyState text="Loading vendors..." />
             ) : !topVendors.length ? (
-              <EmptyState text="No vendors match the active filters." />
+              <EmptyState text={dashboardEmptyText(view, "No vendors match the active filters.")} />
             ) : (
               <ShowMoreList
                 items={filteredVendors}
