@@ -5,9 +5,11 @@ import SectionCard from "../components/ui/SectionCard";
 import StatCard from "../components/ui/StatCard";
 import Badge from "../components/ui/Badge";
 import ConsultantMarketplaceLegacy from "./ConsultantMarketplaceLegacy";
-import { PAGE_SIZE, readConsultantDirectory, safeWebsite, safeContactHref, directoryError } from "../lib/consultantDirectoryRead.mjs";
+import { PAGE_SIZE, safeWebsite, safeContactHref, directoryError } from "../lib/consultantDirectoryRead.mjs";
 
-const initialFilters={q:"",contact:"all",offset:0,limit:PAGE_SIZE};
+import { readQualifiedDirectory, SPECIALTIES } from "../lib/consultantQualificationRead.mjs";
+
+const initialFilters={q:"",contact:"all",specialty:"all",evidence:"all",offset:0,limit:PAGE_SIZE};
 const format=n=>typeof n==="number"?n.toLocaleString("en-US"):"—";
 function SourceLink({url,children}){
  const safe=safeWebsite(url);
@@ -16,6 +18,27 @@ function SourceLink({url,children}){
 function Contact({type,value}){
  const href=safeContactHref(type,value);
  return <div style={{overflowWrap:"anywhere"}}><strong>{type==="phone"?"Phone":"Email"}:</strong>{" "}{href?<a href={href} style={{textDecoration:"underline"}}>{value}</a>:value||"Not recorded"}</div>;
+}
+function QualificationProfile({profile}){
+ if(!profile||profile.status==="unavailable")return <p style={{margin:0,color:"var(--vs-muted,inherit)"}}>Qualification evidence is unavailable.</p>;
+ if(profile.status==="unreviewed")return <p style={{margin:0}}>Professional evidence review pending; no specialty or qualification inferred.</p>;
+ const label=c=>c.kind==="service"?SPECIALTIES[c.value]:c.kind==="founded_year"?"Founded: "+c.value:c.value;
+ return <div className="vs-stack" style={{gap:8}}>
+  <div><Badge tone="info">Source-reviewed evidence</Badge></div>
+  {profile.specialties.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{profile.specialties.map(k=><Badge key={k} tone="default">{SPECIALTIES[k]}</Badge>)}</div>}
+  <details>
+   <summary style={{cursor:"pointer"}}>Professional evidence ({profile.evidence.length})</summary>
+   <div className="vs-stack" style={{paddingTop:8}}>
+    {profile.evidence.map(c=><div key={c.id} style={{padding:8,borderLeft:"2px solid currentColor",overflowWrap:"anywhere"}}>
+     <div><strong>{label(c)}</strong></div>
+     <div>{c.evidence_summary}</div>
+     <small>{c.source_kind==="firm_published"?"Firm-published claim":"Issuer-published record"} · <SourceLink url={c.source_url}>{c.source_publisher}</SourceLink></small>
+     <small>Source observed {c.source_observed_on} · Reviewed {c.reviewed_on}{c.valid_until?" · Documented expiry "+c.valid_until:""}</small>
+    </div>)}
+    <small>Source review is not professional certification, an endorsement, or confirmation of current availability.</small>
+   </div>
+  </details>
+ </div>;
 }
 function ConsultantCard({row}){
  const complete=row.contact_status==="complete";
@@ -26,6 +49,7 @@ function ConsultantCard({row}){
   </div>
   <div><SourceLink url={row.website}>Official website</SourceLink></div>
   <Contact type="phone" value={row.phone}/><Contact type="email" value={row.email}/>
+  <QualificationProfile profile={row.qualification_profile}/>
   <details>
    <summary style={{cursor:"pointer"}}>Directory sources</summary>
    <div className="vs-stack" style={{paddingTop:8}}>
@@ -45,7 +69,7 @@ function CuratedDirectory(){
  const key=JSON.stringify([filters,revision]);
  useEffect(()=>{
   const controller=new AbortController();let active=true;
-  readConsultantDirectory(api,filters,controller.signal).then(data=>{
+  readQualifiedDirectory(api,filters,controller.signal).then(data=>{
    if(active)setRead({key,data});
   }).catch(error=>{
    if(active)setRead({key,error:directoryError(error)});
@@ -53,7 +77,12 @@ function CuratedDirectory(){
   return ()=>{active=false;controller.abort();};
  },[filters,revision,key]);
  const current=read?.key===key?read:null;
- const data=current?.data,summary=data?.summary;
+ const data=current?.data,summary=data?.summary,qualification=data?.qualification_summary;
+ // Retain the last known facet labels/counts while a filter loads; never show them as fresh metrics.
+ const [lastFacets,setLastFacets]=useState(null);
+ useEffect(()=>{if(data?.qualification_summary?.status==="available")setLastFacets(data.qualification_summary.specialties);},[data]);
+ const facets=qualification?.status==="available"?qualification.specialties:current?null:lastFacets;
+ const qualificationAvailable=qualification?.status==="available";
  const clear=()=>{setDraft("");setFilters({...initialFilters});};
  function search(event){event.preventDefault();setFilters(f=>({...f,q:draft.trim(),offset:0}));}
  return <>
@@ -64,12 +93,27 @@ function CuratedDirectory(){
    <StatCard label="No contact fields" value={format(summary?.neither)} subtext="Website remains available"/>
   </div>
   <SectionCard title="Consultant directory" subtitle="Browse curated political consulting resources from the Vendor Network." right={<Badge tone={data?"active":current?.error?"warning":"default"}>{data?"Directory loaded":current?.error?"Unavailable":"Loading"}</Badge>}>
-   <p>Directory identities and stored contact provenance are reconciled against the curated inventory. Professional qualifications, current availability, contact delivery and FEC relationships are not independently verified. The directory is alphabetical, not a quality ranking.</p>
+   <div className="vs-grid-2">
+    <StatCard label="Profiles with reviewed evidence" value={format(qualification?.documented_profiles)} subtext="At least one source-reviewed claim"/>
+    <StatCard label="Profiles awaiting evidence" value={format(qualification?.unreviewed_profiles)} subtext="No active reviewed claims yet"/>
+   </div>
+   {data&&!qualificationAvailable&&<p role="status">Professional evidence is unavailable; directory contacts remain accessible. Specialty filters are unavailable.</p>}
+   {qualificationAvailable&&qualification.expired_claims>0&&<p role="status">{format(qualification.expired_claims)} reviewed evidence records expired and are withheld.</p>}
+   <p>Directory identities and stored contact provenance are reconciled against the curated inventory. Published evidence is reviewed separately from contact information. Professional qualifications, current availability, contact delivery and FEC relationships are not independently verified. The directory is alphabetical, not a quality ranking.</p>
    <form onSubmit={search} className="vs-stack">
     <div className="vs-grid-2">
      <label>Firm name<input className="vs-input" value={draft} maxLength={120} onChange={e=>setDraft(e.target.value)} placeholder="Search by firm name" /></label>
      <label>Contact fields<select className="vs-select" value={filters.contact} onChange={e=>setFilters(f=>({...f,contact:e.target.value,offset:0}))}>
       <option value="all">All profiles</option><option value="complete">Phone and email</option><option value="partial">One contact field</option><option value="missing">Neither field</option>
+     </select></label>
+    </div>
+    <div className="vs-grid-2">
+     <label>Documented specialty<select className="vs-select" disabled={!facets} value={filters.specialty} onChange={e=>setFilters(f=>({...f,specialty:e.target.value,offset:0}))}>
+      <option value="all">All specialties</option>
+      {Object.entries(SPECIALTIES).map(([value,label])=><option key={value} value={value}>{label}{facets?" ("+(facets.find(x=>x.key===value)?.count??0)+")":""}</option>)}
+     </select></label>
+     <label>Professional evidence<select className="vs-select" disabled={!facets} value={filters.evidence} onChange={e=>setFilters(f=>({...f,evidence:e.target.value,offset:0}))}>
+      <option value="all">All profiles</option><option value="documented">Source-reviewed evidence</option><option value="unreviewed">Awaiting evidence review</option>
      </select></label>
     </div>
     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="vs-button" type="submit">Search</button><button className="vs-button vs-button-secondary" type="button" onClick={clear}>Clear filters</button></div>
