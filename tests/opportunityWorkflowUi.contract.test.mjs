@@ -24,6 +24,73 @@ test('existing pages retain current components and add opportunity navigation un
   assert.match(read('pages/Candidates.jsx'),/CreateOpportunityLink kind="candidate" entityKey=\{detailCandidate\?\.id\}/);
   assert.match(read('pages/ConsultantIntel.jsx'),/getConsultantId\(consultant\)/);
   assert.match(read('components/consultants/DirectMailDirectory.jsx'),/kind="directory" entityKey=\{row.directory_id\}/);
-  const vendor=read('pages/Vendors.jsx');assert.match(vendor,/opportunity_record_id: row.id/);assert.match(vendor,/<VendorOpportunityAction vendor=\{vendor\} cycle=\{cycle\}/);
+  const vendor=read('pages/Vendors.jsx');assert.match(vendor,/<SourcedVendorProfiles\s*\/>/);
+  assert.match(read('lib/sourcedVendorProfiles.js'),/opportunity_record_id:\s*row\.id/);
+  assert.match(read('components/vendors/SourcedVendorProfiles.jsx'),/<VendorOpportunityAction vendor=\{vendor\}/);
+  assert.match(read('components/vendors/VendorOpportunityAction.jsx'),/vendorOpportunityReference\(vendor,cycle\)/);assert.match(vendor,/<VendorOpportunityAction vendor=\{vendor\} cycle=\{cycle\}/);
   const page=read('pages/OpportunityWorkspace.jsx');assert.match(page,/revision:data.opportunity.revision/);assert.match(page,/review_source_hash:data.current_source\?\.hash/);assert.match(page,/Reload and discard unsaved edits/);assert.doesNotMatch(page,/dangerouslySetInnerHTML|localStorage.*notes/);
+});
+
+
+test('sourced vendor loader preserves exact saved vendor identities through opportunity creation', async () => {
+  const {loadSourcedVendorProfiles} =
+    await import('../src/lib/sourcedVendorProfiles.js');
+
+  const {vendorOpportunityReference} =
+    await import('../src/lib/vendorCardActions.js');
+
+  const rows = [
+    {
+      id: 125,
+      name: 'Fixture Firm',
+      source: 'sourced_company_directory',
+      opportunity_record_id: 999
+    },
+    {
+      id: 126,
+      name: 'Fixture Firm',
+      source: 'sourced_company_directory'
+    },
+    {
+      id: 'baseline-TX-Mail',
+      source: 'modeled_baseline'
+    }
+  ];
+
+  const result = await loadSourcedVendorProfiles(
+    async () => ({results: rows, total: rows.length})
+  );
+
+  assert.equal(result.profiles.length, 2);
+  assert.equal(result.incomplete, false);
+
+  assert.deepEqual(
+    result.profiles.map(v => v.opportunity_record_id),
+    [125, 126]
+  );
+
+  const refs = result.profiles.map(v => vendorOpportunityReference(v));
+
+  assert.deepEqual(refs, [
+    {kind: 'vendor', key: '125'},
+    {kind: 'vendor', key: '126'}
+  ]);
+
+  assert.equal(
+    opportunityCreateUrl(refs[0].kind, refs[0].key),
+    '/revenue-pipeline/opportunities/new?kind=vendor&key=125'
+  );
+
+  assert.equal(
+    vendorOpportunityReference({source: 'modeled_baseline', opportunity_record_id: 125}),
+    null
+  );
+
+  await assert.rejects(
+    () => loadSourcedVendorProfiles(async () => ({
+      results: [{id: 0, source: 'sourced_company_directory'}],
+      total: 1
+    })),
+    /no saved vendor identity/
+  );
 });
