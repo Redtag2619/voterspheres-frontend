@@ -84,8 +84,8 @@ function Rankings({user}) {
   const pageCount = page ? Math.max(1, Math.ceil(page.totalMatches / limit)) : 1;
   const field = {display:"grid", gap:6, minWidth:0, flex:"1 1 150px"};
   const control = {minWidth:0, width:"100%"};
-  return <PageShell title="Power Rankings" description="Public FEC candidate fundraising rankings. These national public records are separate from your firmÃ¢â‚¬â„¢s clients and operational activity.">
-    <SectionCard title="Search national candidate rankings" subtitle="Choose an election cycle and search recorded FEC financial data. Filters preserve each candidateÃ¢â‚¬â„¢s national rank.">
+  return <PageShell title="Power Rankings" description="Public FEC candidate fundraising rankings. These national public records are separate from client and operational activity within your firm.">
+    <SectionCard title="Search national candidate rankings" subtitle="Choose an election cycle and search recorded FEC financial data. Filters preserve national ranking positions.">
       <div style={{display:"flex", gap:12, flexWrap:"wrap", marginBottom:14}}>
         <label style={field}>Election cycle
           <select id="rankings-election-cycle" value={cycle} onChange={changeCycle} style={control}>
@@ -121,10 +121,10 @@ function Rankings({user}) {
       subtitle="Ordered by reported receipts, then cash on hand. Fundraising rank is not a win probability, influence rating or endorsement."
       right={<button className="vs-button vs-button-secondary" type="button" disabled={loading}
         onClick={()=>{beginLoad(); setRevision(value=>value+1);}}>Refresh rankings</button>}>
-      {loading ? <p role="status">Loading {cycle} public rankingsÃ¢â‚¬Â¦</p> : error ? null : page && <>
+      {loading ? <p role="status">Loading {cycle} public rankings...</p> : error ? null : page && <>
         <p role="status" aria-live="polite">
-          {rows.length ? `Showing ${first.toLocaleString()}Ã¢â‚¬â€œ${last.toLocaleString()} of ${page.totalMatches.toLocaleString()} matching candidates`
-          : `${page.totalMatches.toLocaleString()} matching candidates`} Ã‚Â· {page.totalNational.toLocaleString()} nationally documented for this cycle
+          {rows.length ? `Showing ${first.toLocaleString()}\u2013${last.toLocaleString()} of ${page.totalMatches.toLocaleString()} matching candidates`
+          : `${page.totalMatches.toLocaleString()} matching candidates`} &middot; {page.totalNational.toLocaleString()} candidates with recorded financial data for this cycle
         </p>
         {!rows.length ? <p>{page.totalMatches
           ? "No records on this page. Return to the first page or refresh the search."
@@ -132,10 +132,10 @@ function Rankings({user}) {
           : <div className="vs-grid-2">{rows.map(row =>
             <article key={row.id} className="vs-card-muted" style={{padding:16, minWidth:0, overflowWrap:"anywhere"}}>
               <h3>#{row.rank} {row.name}</h3>
-              <p>{row.state || "N/A"} Ã‚Â· {row.office || "N/A"} Ã‚Â· {row.party || "N/A"}<br/>
-                FEC ID: <FecCandidateLink id={row.id} cycle={cycle}/> Ã‚Â· Cycle: {row.cycle}</p>
+              <p>{row.state || "N/A"} &middot; {row.office || "N/A"} &middot; {row.party || "N/A"}<br/>
+                FEC ID: <FecCandidateLink id={row.id} cycle={cycle}/> &middot; Cycle: {row.cycle}</p>
               <p>Reported receipts: {money(row.receipts)}<br/>Reported cash on hand: {money(row.cash)}</p>
-              <small>{row.source} Ã‚Â· Coverage through {row.coverage ? String(row.coverage).slice(0,10) : "not provided"}</small>
+              <small>{row.source} &middot; Coverage through {row.coverage ? String(row.coverage).slice(0,10) : "not provided"}</small>
             </article>)}</div>}
         <nav aria-label="Rankings pagination"
   style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"flex-start", justifyContent:"center", marginTop:16}}>
