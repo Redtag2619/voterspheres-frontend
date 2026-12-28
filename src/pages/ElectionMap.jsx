@@ -15,6 +15,12 @@ import ExecutivePageNav from "../components/ui/ExecutivePageNav";
 import CollapsibleSection from "../components/ui/CollapsibleSection";
 import BackToTopButton from "../components/ui/BackToTopButton";
 import ShowMoreList from "../components/ui/ShowMoreList";
+import { ELECTION_MAP_CYCLES, readElectionMap, validateDonorCycle } from "../lib/electionMapCycleRead.mjs";
+
+const EMPTY_MAP = {
+  summary: { trackedStates: 0, overlays: 0, last_synced_at: null },
+  battlegrounds: [],
+};
 
 const US_TOPO_JSON =
   "https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json";
@@ -577,6 +583,9 @@ function ElectionMapExecutiveHeader({
   donorIntel,
   donorLoading,
   loading,
+  error,
+  cycle,
+  onRefresh,
   selectedStateFilter,
   selectedOfficeFilter,
   onNationalView,
@@ -600,13 +609,14 @@ function ElectionMapExecutiveHeader({
     <div className="election-exec-ribbon" id="election-overview">
       <div className="election-exec-copy">
         <span>Election Finance Overlay Readiness</span>
-        <strong>{readinessScore}% Ready</strong>
+        <strong>{loading ? "Loading..." : error ? "Unavailable" : !filteredOverlays.length ? "No matching overlays" : readinessScore + "% Ready"}</strong>
         <p>
           Executive election map layer for live fundraising overlays, office-level pressure,
           candidate finance posture, donor intelligence, and state-by-state campaign intensity.
         </p>
 
         <div className="election-exec-badges">
+          <Badge tone="info">{cycle} Election Cycle</Badge>
           <Badge tone="active">{mapData.summary?.trackedStates || overlaysByState.length || 0} Tracked States</Badge>
           <Badge tone="accent">{filteredOverlays.length} Office Overlays</Badge>
           <Badge tone={critical ? "danger" : "active"}>{critical} Critical</Badge>
@@ -647,7 +657,7 @@ function ElectionMapExecutiveHeader({
         <button type="button" onClick={() => document.getElementById("election-donors-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
           Donor Intelligence
         </button>
-        <button type="button" disabled={loading} onClick={() => window.location.reload()}>
+        <button type="button" disabled={loading} onClick={onRefresh}>
           {loading ? "Loading Map..." : "Refresh Map"}
         </button>
       </div>
@@ -656,16 +666,14 @@ function ElectionMapExecutiveHeader({
 }
 
 export default function ElectionMap() {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [mapData, setMapData] = useState({
-    summary: {
-      trackedStates: 0,
-      overlays: 0,
-      last_synced_at: null,
-    },
-    battlegrounds: [],
-  });
+  const [cycle, setCycle] = useState("2026");
+  const [revision, setRevision] = useState(0);
+  const [mapResponse, setMapResponse] = useState({ key: "", data: null, error: "" });
+  const requestKey = cycle + ":" + revision;
+  // Never render old-cycle map data, including the render before a new effect runs.
+  const loading = mapResponse.key !== requestKey;
+  const error = loading ? "" : mapResponse.error;
+  const mapData = (!loading && mapResponse.data) || EMPTY_MAP;
   // No drilldown is the intentional national overview, not an incomplete selection.
   const [drilldown, setDrilldown] = useState(null);
   const [donorData, setDonorIntel] = useState({
@@ -693,44 +701,22 @@ export default function ElectionMap() {
 
     async function loadMap() {
       try {
-        setLoading(true);
-        setError("");
-
-        const response = await api.get("/intelligence/map", { timeout: 8000 });
-        if (!active) return;
-
-        const payload = response?.data || {
-          summary: {
-            trackedStates: 0,
-            overlays: 0,
-            last_synced_at: null,
-          },
-          battlegrounds: [],
-        };
-
-        setMapData(payload);
-      } catch (err) {
-        if (!active) return;
-        setError(err?.response?.data?.error || err?.message || "Failed to load election map");
-        setMapData({
-          summary: {
-            trackedStates: 0,
-            overlays: 0,
-            last_synced_at: null,
-          },
-          battlegrounds: [],
+        const payload = await readElectionMap(api, cycle);
+        if (active) setMapResponse({ key: requestKey, data: payload, error: "" });
+      } catch {
+        if (active) setMapResponse({
+          key: requestKey,
+          data: null,
+          error: "Election map data for " + cycle + " is unavailable. Refresh the map to retry.",
         });
-      } finally {
-        if (active) setLoading(false);
       }
     }
 
     loadMap();
-
     return () => {
       active = false;
     };
-  }, []);
+  }, [cycle, requestKey]);
 
   const stateOptions = useMemo(() => {
     return Array.from(new Set((mapData.battlegrounds || []).map((item) => item.state).filter(Boolean))).sort();
@@ -796,7 +782,7 @@ export default function ElectionMap() {
   }, [selectedOverlay, drilldown?.office, drilldown?.candidate]);
 
   const donorSelectionKey = selectedOverlay?.state && selectedCandidate
-    ? JSON.stringify([selectedOverlay.state, selectedCandidate.candidate_id || "", selectedCandidate.name || ""])
+    ? JSON.stringify([requestKey, selectedOverlay.state, selectedCandidate.candidate_id || "", selectedCandidate.name || ""])
     : "";
   const donorLoading = Boolean(donorSelectionKey && donorLoadedKey !== donorSelectionKey);
   // Never show a previous state's/candidate's donors during a context change.
@@ -836,7 +822,7 @@ export default function ElectionMap() {
 
         const data = await loadDonorIntel({
           state: stateAbbr,
-          cycle: "2026",
+          cycle,
           limit: 25,
           live: 1,
           search: donorSearch,
@@ -845,6 +831,7 @@ export default function ElectionMap() {
 
         if (!active) return;
 
+        validateDonorCycle(data, cycle);
         const directResults = Array.isArray(data?.results) ? data.results : [];
 
         if (directResults.length || donorSearch === "") {
@@ -862,12 +849,13 @@ export default function ElectionMap() {
 
         const fallbackData = await loadDonorIntel({
           state: stateAbbr,
-          cycle: "2026",
+          cycle,
           limit: 25,
           live: 1,
         });
 
         if (!active) return;
+        validateDonorCycle(fallbackData, cycle);
 
         setDonorIntel({
           donors: Array.isArray(fallbackData?.results)
@@ -907,7 +895,7 @@ export default function ElectionMap() {
     return () => {
       active = false;
     };
-  }, [donorSelectionKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [donorSelectionKey, cycle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const topOverlay = filteredOverlays[0] || null;
 
@@ -963,6 +951,18 @@ export default function ElectionMap() {
     hideTooltip();
   };
 
+  const changeElectionCycle = (next) => {
+    if (!ELECTION_MAP_CYCLES.includes(next) || next === cycle) return;
+    resetNationalView();
+    setCycle(next);
+    setRevision((value) => value + 1);
+  };
+
+  const refreshMap = () => {
+    resetNationalView();
+    setRevision((value) => value + 1);
+  };
+
   const navSections = [
     { id: "election-overview", label: "Overview" },
     { id: "election-filters", label: "Filters" },
@@ -978,10 +978,10 @@ export default function ElectionMap() {
     <PageShell
       eyebrow="Election Map"
       title="Live fundraising overlays by state and office."
-      description="Use finance intensity to see which states and offices are carrying the strongest live candidate signals."
+      description={cycle + " election cycle | Explore reported candidate finance by state and office."}
       tickerItems={[
-        { label: "Tracked States", value: String(mapData.summary?.trackedStates || 0), dotClass: "vs-live-dot" },
-        { label: "Overlays", value: String(mapData.summary?.overlays || 0), dotClass: "vs-live-dot-warning" },
+        { label: "Tracked States", value: loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.trackedStates || 0), dotClass: "vs-live-dot" },
+        { label: "Overlays", value: loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.overlays || 0), dotClass: "vs-live-dot-warning" },
         { label: "Donor Source", value: selectedCandidate ? donorLoading ? "Loading" : donorIntel.source : "Not requested", dotClass: selectedCandidate && !donorIntel.locked && !donorIntel.error ? "vs-live-dot-success" : "vs-live-dot-warning" },
         { label: "Last Sync", value: formatDateTime(mapData.summary?.last_synced_at), dotClass: "vs-live-dot-success" },
       ]}
@@ -1150,6 +1150,9 @@ export default function ElectionMap() {
           donorIntel={donorIntel}
           donorLoading={donorLoading}
           loading={loading}
+          error={error}
+          cycle={cycle}
+          onRefresh={refreshMap}
           selectedStateFilter={selectedState}
           selectedOfficeFilter={selectedOffice}
           onNationalView={resetNationalView}
@@ -1158,30 +1161,42 @@ export default function ElectionMap() {
         <ExecutivePageNav sections={navSections} />
       </div>
 
-      {error ? <div className="vs-banner vs-banner-danger">{error}</div> : null}
+      {error ? <div className="vs-banner vs-banner-danger" role="alert">{error}</div> : null}
 
       <MapTooltip tooltip={tooltip} onSelectOffice={selectOfficeOverlay} />
 
       <div id="election-filters" data-tour="map-filters">
         <SectionCard
           title="Map Filters"
-          subtitle="Filter by state and office to narrow the live overlay stack."
+          subtitle="Choose a federal election year, state and office."
         >
-          <div className="vs-grid-3">
-            <select className="vs-select" value={selectedState} onChange={(e) => changeStateFilter(e.target.value)}>
-              <option value="">All states</option>
-              {stateOptions.map((value) => (
-                <option key={value} value={value}>{value}</option>
-              ))}
-            </select>
-
-            <select className="vs-select" value={selectedOffice} onChange={(e) => { setSelectedOffice(e.target.value); hideTooltip(); }}>
-              <option value="">All offices</option>
-              {officeOptions.map((value) => (
-                <option key={value} value={value}>{value}</option>
-              ))}
-            </select>
-
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "end", gap: 12 }}>
+            <label style={{ display: "grid", gap: 6, flex: "1 1 150px", minWidth: 0 }}>
+              <span className="vs-stat-label">Election Year</span>
+              <select id="election-map-cycle" className="vs-select" value={cycle} onChange={(e) => changeElectionCycle(e.target.value)}>
+                {ELECTION_MAP_CYCLES.map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 6, flex: "1 1 150px", minWidth: 0 }}>
+              <span className="vs-stat-label">State</span>
+              <select id="election-map-state" className="vs-select" value={selectedState} disabled={loading || Boolean(error)} onChange={(e) => changeStateFilter(e.target.value)}>
+                <option value="">All states</option>
+                {stateOptions.map((value) => (
+                  <option key={value} value={value}>{STATE_ABBR_TO_NAME[value] || value}</option>
+                ))}
+              </select>
+            </label>
+            <label style={{ display: "grid", gap: 6, flex: "1 1 150px", minWidth: 0 }}>
+              <span className="vs-stat-label">Office</span>
+              <select id="election-map-office" className="vs-select" value={selectedOffice} disabled={loading || Boolean(error)} onChange={(e) => { setSelectedOffice(e.target.value); hideTooltip(); }}>
+                <option value="">All offices</option>
+                {officeOptions.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className="vs-button vs-button-secondary"
@@ -1190,6 +1205,11 @@ export default function ElectionMap() {
               All States / Reset Filters
             </button>
           </div>
+          <p style={{ margin: "10px 0 0", color: "var(--vs-text-muted)", fontSize: 12 }}>
+            {loading ? "Loading " + cycle + " election data..." : error ? "Coverage could not be loaded for " + cycle + "." :
+              cycle + " | " + mapData.candidate_rows_considered.toLocaleString() +
+              " fundraising rows considered" + (mapData.candidate_row_limit_reached ? " (1,000-row map limit reached)" : "") + ". Up to five candidates are shown per office overlay. Future cycles show recorded data only."}
+          </p>
         </SectionCard>
       </div>
 
@@ -1201,8 +1221,8 @@ export default function ElectionMap() {
         right={<Badge tone="active">{filteredOverlays.length || 0} Overlays</Badge>}
       >
         <div className="vs-grid-4">
-          <StatCard label="Tracked States" value={String(mapData.summary?.trackedStates || 0)} delta="States with live finance overlays" tone="up" />
-          <StatCard label="Overlay Count" value={String(filteredOverlays.length || 0)} delta="State-office combinations" tone="up" />
+          <StatCard label="Tracked States" value={loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.trackedStates || 0)} delta="States with live finance overlays" tone="up" />
+          <StatCard label="Overlay Count" value={loading ? "Loading" : error ? "Unavailable" : String(filteredOverlays.length || 0)} delta="State-office combinations" tone="up" />
           <StatCard label="State Donors" value={!selectedCandidate ? "Not selected" : donorLoading ? "Loading" : donorIntel.locked || donorIntel.error ? "Unavailable" : String(donorIntel.donors?.length || 0)} delta={!selectedCandidate ? "Select a state and candidate" : donorIntel.locked ? "Enterprise donor access required" : "Candidate/state donor intelligence"} tone="up" />
           <StatCard label="Last Sync" value={formatDateTime(mapData.summary?.last_synced_at)} delta="Latest FEC finance ingestion" tone="up" />
         </div>
@@ -1229,7 +1249,9 @@ export default function ElectionMap() {
                 }}
               >
                 {loading ? (
-                  <EmptyState text="Loading live map..." />
+                  <EmptyState text={"Loading " + cycle + " election map..."} />
+                ) : error ? (
+                  <EmptyState text="Election map coverage is unavailable." />
                 ) : !overlaysByState.length ? (
                   <EmptyState text="No live overlays match the selected filters." />
                 ) : (
@@ -1382,7 +1404,7 @@ export default function ElectionMap() {
               }
               subtitle={
                 selectedCandidate
-                  ? "Showing protected donor intelligence for this candidate/state context."
+                  ? "Requested cycle: " + cycle + " | Protected candidate/state donor intelligence."
                   : "Select a candidate to inspect donor records."
               }
               right={<Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorLoading ? "Loading" : donorIntel.source : "Not requested"}</Badge>}
@@ -1498,6 +1520,8 @@ export default function ElectionMap() {
             <div className="vs-stack">
               {loading ? (
                 <EmptyState text="Loading overlay stack..." />
+              ) : error ? (
+                <EmptyState text="Overlay coverage is unavailable." />
               ) : !filteredOverlays.length ? (
                 <EmptyState text="No overlays match the selected filters." />
               ) : (
