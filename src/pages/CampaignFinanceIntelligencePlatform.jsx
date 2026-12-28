@@ -145,6 +145,8 @@ function CandidateRow({ candidate, active, onClick, maxReceipts }) {
       type="button"
       className={active ? "cfi-candidate-row is-active" : "cfi-candidate-row"}
       onClick={() => onClick(candidate)}
+      aria-controls="cfi-profile"
+      aria-pressed={active}
     >
       <div className="cfi-rank">#{candidate.rank}</div>
       <div className="cfi-main">
@@ -312,12 +314,18 @@ function JumpButton({ to, children }) {
   );
 }
 
-function CollapseShell({ id, title, subtitle, open, onToggle, right, children }) {
+function CollapseShell({ id, title, subtitle, open, onToggle, right, focusable = false, children }) {
   return (
-    <div id={id} className="cfi-collapse-shell">
+    <div
+      id={id}
+      className="cfi-collapse-shell"
+      tabIndex={focusable ? -1 : undefined}
+      role={focusable ? "region" : undefined}
+      aria-labelledby={focusable ? `${id}-heading` : undefined}
+    >
       <div className="cfi-collapse-head">
         <div>
-          <h3>{title}</h3>
+          <h3 id={focusable ? `${id}-heading` : undefined}>{title}</h3>
           <p>{subtitle}</p>
         </div>
         <div className="cfi-collapse-actions">
@@ -337,6 +345,7 @@ export default function CampaignFinanceIntelligencePlatform() {
   const workflowCandidate = useRef(workflow.scope.candidate_id);
   workflowCandidate.current = workflow.scope.candidate_id;
   const requestGeneration = useRef(0);
+  const pendingProfileJump = useRef(null);
   const [cycle] = useElectionCycle("CampaignFinanceIntelligencePlatform");
   const [data, setData] = useState(fallbackData);
   const [loading, setLoading] = useState(true);
@@ -428,6 +437,14 @@ export default function CampaignFinanceIntelligencePlatform() {
     setOpenSections((current) => ({ ...current, [section]: !current[section] }));
   }
 
+  function selectCandidate(item) {
+    pendingProfileJump.current = String(item.candidate_id);
+    setActiveCandidateId(item.candidate_id);
+    workflow.updateScope({ candidate_id: item.candidate_id });
+    // Always commit an open profile, even when the same candidate is selected again.
+    setOpenSections((current) => ({ ...current, profile: true }));
+  }
+
   const candidates = arr(data.leaderboards.candidates);
   const pacs = arr(data.leaderboards.pacs);
   const states = arr(data.leaderboards.states);
@@ -438,6 +455,23 @@ export default function CampaignFinanceIntelligencePlatform() {
   const activeCandidate = useMemo(() => {
     return candidates.find((candidate) => String(candidate.candidate_id) === String(activeCandidateId)) || (workflow.scope.candidate_id ? null : candidates[0]) || null;
   }, [candidates, activeCandidateId, workflow.scope.candidate_id]);
+
+  // Run after the selection and expanded profile have been committed to the DOM.
+  // A one-shot request prevents initial loads, refreshes and filter changes from scrolling.
+  useEffect(() => {
+    const requestedId = pendingProfileJump.current;
+    if (requestedId === null) return;
+    pendingProfileJump.current = null;
+
+    if (!openSections.profile || !activeCandidate || String(activeCandidate.candidate_id) !== requestedId) return;
+
+    const profile = document.getElementById("cfi-profile");
+    if (!profile) return;
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    profile.focus({ preventScroll: true });
+    profile.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "start" });
+  });
 
   const filterOptions = useMemo(() => {
     const unique = (items, key) =>
@@ -1131,7 +1165,7 @@ export default function CampaignFinanceIntelligencePlatform() {
                 key={candidate.candidate_id}
                 candidate={candidate}
                 active={String(candidate.candidate_id) === String(activeCandidateId)}
-                onClick={(item) => { setActiveCandidateId(item.candidate_id); workflow.updateScope({candidate_id: item.candidate_id}); }}
+                onClick={selectCandidate}
                 maxReceipts={maxCandidateReceipts}
               />
             ))
@@ -1150,6 +1184,7 @@ export default function CampaignFinanceIntelligencePlatform() {
         <div className="cfi-analysis-primary">
           <CollapseShell
             id="cfi-profile"
+            focusable
             title="Selected Candidate Finance Profile"
             subtitle="Detailed source mix and named PAC contribution records."
             open={openSections.profile}
