@@ -507,6 +507,67 @@ function MapTooltip({ tooltip, onSelectOffice }) {
   );
 }
 
+function NationalStateOverview({ stateGroupByAbbr, loading, error, onSelectState }) {
+  if (loading) return <EmptyState text="Loading national state coverage..." />;
+  if (error) return <EmptyState text="National state coverage is temporarily unavailable." />;
+
+  const states = Object.entries(STATE_NAME_TO_ABBR).sort(([a], [b]) => a.localeCompare(b));
+  const covered = states.filter(([, code]) => stateGroupByAbbr[code]?.overlays?.length).length;
+
+  return (
+    <div className="vs-stack">
+      <div className="vs-card-muted" style={{ padding: 14 }}>
+        <strong>{covered} of {states.length} jurisdictions with matching live overlays</strong>
+        <p style={{ margin: "6px 0 0", color: "var(--vs-text-muted)", fontSize: 12 }}>
+          All 50 states and the District of Columbia are listed. Choose a state with data to view its office overlays and candidates.
+        </p>
+      </div>
+      <div
+        role="region"
+        aria-label="All states and District of Columbia coverage"
+        tabIndex={0}
+        style={{ display: "grid", gap: 8, maxHeight: 480, overflowY: "auto", paddingRight: 4 }}
+      >
+        {states.map(([name, code]) => {
+          const group = stateGroupByAbbr[code];
+          if (!group?.overlays?.length) {
+            return (
+              <div key={code} className="vs-card-muted" style={{ padding: "10px 12px" }}>
+                <strong>{name} ({code})</strong>
+                <div style={{ marginTop: 4, fontSize: 12, color: "var(--vs-text-muted)" }}>
+                  No matching live overlays
+                </div>
+              </div>
+            );
+          }
+
+          const strongest = group.strongest;
+          return (
+            <button
+              key={code}
+              type="button"
+              className="vs-card-muted"
+              onClick={() => onSelectState(group)}
+              style={{ padding: "10px 12px", textAlign: "left", color: "var(--vs-text)", cursor: "pointer" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <strong>{name} ({code})</strong>
+                <Badge tone={overlayTone(strongest?.overlayTier)}>{strongest?.overlayTier || "Not assessed"}</Badge>
+              </div>
+              <div style={{ marginTop: 5, fontSize: 12, color: "var(--vs-text-muted)" }}>
+                {group.overlays.length} office {group.overlays.length === 1 ? "overlay" : "overlays"} | Strongest: {strongest?.office || "Not assessed"}
+              </div>
+              <div style={{ marginTop: 3, fontSize: 12 }}>
+                Reported receipts (strongest office): {strongest?.totalReceipts == null ? "Not reported" : formatMoneyShort(strongest.totalReceipts)}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ElectionMapExecutiveHeader({
   mapData,
   filteredOverlays,
@@ -516,6 +577,9 @@ function ElectionMapExecutiveHeader({
   donorIntel,
   donorLoading,
   loading,
+  selectedStateFilter,
+  selectedOfficeFilter,
+  onNationalView,
 }) {
   const critical = filteredOverlays.filter((item) => String(item.overlayTier || "").toLowerCase() === "critical").length;
   const elevated = filteredOverlays.filter((item) => String(item.overlayTier || "").toLowerCase() === "elevated").length;
@@ -547,30 +611,33 @@ function ElectionMapExecutiveHeader({
           <Badge tone="accent">{filteredOverlays.length} Office Overlays</Badge>
           <Badge tone={critical ? "danger" : "active"}>{critical} Critical</Badge>
           <Badge tone={elevated ? "demo" : "active"}>{elevated} Elevated</Badge>
-          <Badge tone={donorIntel.locked ? "demo" : "active"}>{donorIntel.source || "FEC Schedule A"}</Badge>
+          <Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorIntel.source || "FEC Schedule A" : "Donor data not requested"}</Badge>
         </div>
       </div>
 
       <div className="election-exec-grid">
         <div>
           <span>Selected State</span>
-          <strong>{selectedOverlay?.state || "None"}</strong>
+          <strong>{selectedOverlay?.state || selectedStateFilter || "All states"}</strong>
         </div>
         <div>
           <span>Selected Office</span>
-          <strong>{selectedOverlay?.office || "None"}</strong>
+          <strong>{selectedOverlay?.office || selectedOfficeFilter || "All offices"}</strong>
         </div>
         <div>
           <span>Selected Candidate</span>
-          <strong>{selectedCandidate?.name || "None"}</strong>
+          <strong>{selectedCandidate?.name || "Not selected"}</strong>
         </div>
         <div>
           <span>Donor Intelligence</span>
-          <strong>{donorLoading ? "Loading" : `${donorIntel.donors?.length || 0} Donors`}</strong>
+          <strong>{!selectedCandidate ? "Select a candidate" : donorLoading ? "Loading" : donorIntel.locked ? "Enterprise required" : donorIntel.error ? "Unavailable" : `${donorIntel.donors?.length || 0} Donors`}</strong>
         </div>
       </div>
 
       <div className="election-exec-actions">
+        <button type="button" onClick={onNationalView}>
+          All States
+        </button>
         <button type="button" onClick={() => document.getElementById("election-map-section")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
           Open Map
         </button>
@@ -599,9 +666,9 @@ export default function ElectionMap() {
     },
     battlegrounds: [],
   });
-  const [selectedOverlay, setSelectedOverlay] = useState(null);
-  const [selectedCandidate, setSelectedCandidate] = useState(null);
-  const [donorIntel, setDonorIntel] = useState({
+  // No drilldown is the intentional national overview, not an incomplete selection.
+  const [drilldown, setDrilldown] = useState(null);
+  const [donorData, setDonorIntel] = useState({
     donors: [],
     summary: {},
     stateBreakdown: [],
@@ -610,10 +677,10 @@ export default function ElectionMap() {
     source: "FEC Schedule A",
     error: "",
   });
-  const [donorLoading, setDonorLoading] = useState(false);
+  const [donorLoadedKey, setDonorLoadedKey] = useState("");
   const [selectedState, setSelectedState] = useState("");
   const [selectedOffice, setSelectedOffice] = useState("");
-  const [selectedStateGroupKey, setSelectedStateGroupKey] = useState("");
+  const selectedStateGroupKey = drilldown?.state || "";
   const [tooltip, setTooltip] = useState({
     visible: false,
     x: 0,
@@ -642,12 +709,6 @@ export default function ElectionMap() {
         };
 
         setMapData(payload);
-
-        if (payload?.battlegrounds?.length) {
-          setSelectedOverlay(payload.battlegrounds[0]);
-          setSelectedStateGroupKey(payload.battlegrounds[0].state);
-          setSelectedCandidate(payload.battlegrounds[0].candidates?.[0] || null);
-        }
       } catch (err) {
         if (!active) return;
         setError(err?.response?.data?.error || err?.message || "Failed to load election map");
@@ -716,54 +777,39 @@ export default function ElectionMap() {
     return overlaysByState.find((group) => group.state === selectedStateGroupKey) || null;
   }, [overlaysByState, selectedStateGroupKey]);
 
-  useEffect(() => {
-    if (!filteredOverlays.length) {
-      setSelectedOverlay(null);
-      setSelectedCandidate(null);
-      setSelectedStateGroupKey("");
-      return;
-    }
+  // Resolve details from the current filtered data. Never pick a different state
+  // just because an office filter leaves the requested state without an overlay.
+  const selectedOverlay = useMemo(() => {
+    if (!selectedStateGroup?.overlays?.length) return null;
+    return selectedStateGroup.overlays.find((item) => item.office === drilldown?.office) ||
+      selectedStateGroup.overlays[0];
+  }, [selectedStateGroup, drilldown?.office]);
 
-    if (!selectedStateGroupKey || !overlaysByState.some((group) => group.state === selectedStateGroupKey)) {
-      setSelectedStateGroupKey(overlaysByState[0]?.state || "");
-    }
-  }, [filteredOverlays, overlaysByState, selectedStateGroupKey]);
+  const selectedCandidate = useMemo(() => {
+    const candidates = selectedOverlay?.candidates;
+    if (!Array.isArray(candidates) || !candidates.length) return null;
+    const requested = drilldown?.office === selectedOverlay.office ? drilldown.candidate : null;
+    return candidates.find((candidate) =>
+      candidate === requested ||
+      (requested?.candidate_id != null && candidate.candidate_id === requested.candidate_id)
+    ) || candidates[0];
+  }, [selectedOverlay, drilldown?.office, drilldown?.candidate]);
 
-  useEffect(() => {
-    if (!selectedStateGroup?.overlays?.length) {
-      setSelectedOverlay(null);
-      setSelectedCandidate(null);
-      return;
-    }
-
-    const stillExists = selectedStateGroup.overlays.some(
-      (item) =>
-        item.state === selectedOverlay?.state &&
-        item.office === selectedOverlay?.office
-    );
-
-    const nextOverlay = stillExists ? selectedOverlay : selectedStateGroup.overlays[0];
-    setSelectedOverlay(nextOverlay || null);
-  }, [selectedStateGroup]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!selectedOverlay?.candidates?.length) {
-      setSelectedCandidate(null);
-      return;
-    }
-
-    const stillExists = selectedOverlay.candidates.some(
-      (candidate) => candidate.candidate_id === selectedCandidate?.candidate_id
-    );
-
-    setSelectedCandidate(stillExists ? selectedCandidate : selectedOverlay.candidates[0]);
-  }, [selectedOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
+  const donorSelectionKey = selectedOverlay?.state && selectedCandidate
+    ? JSON.stringify([selectedOverlay.state, selectedCandidate.candidate_id || "", selectedCandidate.name || ""])
+    : "";
+  const donorLoading = Boolean(donorSelectionKey && donorLoadedKey !== donorSelectionKey);
+  // Never show a previous state's/candidate's donors during a context change.
+  const donorIntel = donorSelectionKey && donorLoadedKey === donorSelectionKey
+    ? donorData
+    : { donors: [], summary: {}, stateBreakdown: [], committeeBreakdown: [], locked: false, source: "Not requested", error: "" };
 
   useEffect(() => {
     let active = true;
 
     async function loadDonors() {
-      if (!selectedOverlay?.state) {
+      if (!donorSelectionKey) {
+        setDonorLoadedKey("");
         setDonorIntel({
           donors: [],
           summary: {},
@@ -777,7 +823,7 @@ export default function ElectionMap() {
       }
 
       try {
-        setDonorLoading(true);
+        setDonorLoadedKey("");
 
         const stateAbbr =
           STATE_NAME_TO_ABBR[selectedOverlay.state] ||
@@ -852,7 +898,7 @@ export default function ElectionMap() {
             "Failed to load donor intelligence",
         });
       } finally {
-        if (active) setDonorLoading(false);
+        if (active) setDonorLoadedKey(donorSelectionKey);
       }
     }
 
@@ -861,11 +907,7 @@ export default function ElectionMap() {
     return () => {
       active = false;
     };
-  }, [
-    selectedCandidate?.candidate_id,
-    selectedCandidate?.name,
-    selectedOverlay?.state,
-  ]);
+  }, [donorSelectionKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const topOverlay = filteredOverlays[0] || null;
 
@@ -892,18 +934,33 @@ export default function ElectionMap() {
   };
 
   const selectStateGroup = (stateGroup) => {
-    if (!stateGroup) return;
-    setSelectedStateGroupKey(stateGroup.state);
-    setSelectedOverlay(stateGroup.overlays?.[0] || null);
-    setSelectedCandidate(stateGroup.overlays?.[0]?.candidates?.[0] || null);
+    if (!stateGroup?.overlays?.length) return;
+    setDrilldown({ state: stateGroup.state, office: stateGroup.overlays[0].office, candidate: null });
+    hideTooltip();
   };
 
   const selectOfficeOverlay = (item) => {
     if (!item) return;
-    setSelectedStateGroupKey(item.state);
-    setSelectedOverlay(item);
-    setSelectedCandidate(item.candidates?.[0] || null);
-    setTooltip((prev) => ({ ...prev, visible: false }));
+    setDrilldown({ state: item.state, office: item.office, candidate: null });
+    hideTooltip();
+  };
+
+  const selectCandidate = (candidate) => {
+    if (!selectedOverlay || !candidate) return;
+    setDrilldown({ state: selectedOverlay.state, office: selectedOverlay.office, candidate });
+  };
+
+  const changeStateFilter = (state) => {
+    setSelectedState(state);
+    setDrilldown(state ? { state, office: "", candidate: null } : null);
+    hideTooltip();
+  };
+
+  const resetNationalView = () => {
+    setSelectedState("");
+    setSelectedOffice("");
+    setDrilldown(null);
+    hideTooltip();
   };
 
   const navSections = [
@@ -913,7 +970,7 @@ export default function ElectionMap() {
     { id: "election-map-section", label: "Map", badge: overlaysByState.length },
     { id: "election-candidates-section", label: "Candidates", badge: selectedOverlay?.candidates?.length || 0 },
     { id: "election-donors-section", label: "Donors", badge: donorIntel.donors?.length || 0 },
-    { id: "election-overlay-detail", label: "Overlay Detail" },
+    { id: "election-overlay-detail", label: selectedStateGroup ? "Overlay Detail" : "State Overview" },
     { id: "election-overlay-stack", label: "Overlay Stack", badge: filteredOverlays.length },
   ];
 
@@ -925,7 +982,7 @@ export default function ElectionMap() {
       tickerItems={[
         { label: "Tracked States", value: String(mapData.summary?.trackedStates || 0), dotClass: "vs-live-dot" },
         { label: "Overlays", value: String(mapData.summary?.overlays || 0), dotClass: "vs-live-dot-warning" },
-        { label: "Donor Source", value: donorIntel.source || "FEC Schedule A", dotClass: donorIntel.locked ? "vs-live-dot-warning" : "vs-live-dot-success" },
+        { label: "Donor Source", value: selectedCandidate ? donorLoading ? "Loading" : donorIntel.source : "Not requested", dotClass: selectedCandidate && !donorIntel.locked && !donorIntel.error ? "vs-live-dot-success" : "vs-live-dot-warning" },
         { label: "Last Sync", value: formatDateTime(mapData.summary?.last_synced_at), dotClass: "vs-live-dot-success" },
       ]}
     >
@@ -1093,6 +1150,9 @@ export default function ElectionMap() {
           donorIntel={donorIntel}
           donorLoading={donorLoading}
           loading={loading}
+          selectedStateFilter={selectedState}
+          selectedOfficeFilter={selectedOffice}
+          onNationalView={resetNationalView}
         />
 
         <ExecutivePageNav sections={navSections} />
@@ -1108,14 +1168,14 @@ export default function ElectionMap() {
           subtitle="Filter by state and office to narrow the live overlay stack."
         >
           <div className="vs-grid-3">
-            <select className="vs-select" value={selectedState} onChange={(e) => setSelectedState(e.target.value)}>
+            <select className="vs-select" value={selectedState} onChange={(e) => changeStateFilter(e.target.value)}>
               <option value="">All states</option>
               {stateOptions.map((value) => (
                 <option key={value} value={value}>{value}</option>
               ))}
             </select>
 
-            <select className="vs-select" value={selectedOffice} onChange={(e) => setSelectedOffice(e.target.value)}>
+            <select className="vs-select" value={selectedOffice} onChange={(e) => { setSelectedOffice(e.target.value); hideTooltip(); }}>
               <option value="">All offices</option>
               {officeOptions.map((value) => (
                 <option key={value} value={value}>{value}</option>
@@ -1125,12 +1185,9 @@ export default function ElectionMap() {
             <button
               type="button"
               className="vs-button vs-button-secondary"
-              onClick={() => {
-                setSelectedState("");
-                setSelectedOffice("");
-              }}
+              onClick={resetNationalView}
             >
-              Clear Filters
+              All States / Reset Filters
             </button>
           </div>
         </SectionCard>
@@ -1146,7 +1203,7 @@ export default function ElectionMap() {
         <div className="vs-grid-4">
           <StatCard label="Tracked States" value={String(mapData.summary?.trackedStates || 0)} delta="States with live finance overlays" tone="up" />
           <StatCard label="Overlay Count" value={String(filteredOverlays.length || 0)} delta="State-office combinations" tone="up" />
-          <StatCard label="State Donors" value={String(donorIntel.donors?.length || 0)} delta={donorIntel.locked ? "Enterprise donor access required" : "Loaded from donor intelligence"} tone="up" />
+          <StatCard label="State Donors" value={!selectedCandidate ? "Not selected" : donorLoading ? "Loading" : donorIntel.locked || donorIntel.error ? "Unavailable" : String(donorIntel.donors?.length || 0)} delta={!selectedCandidate ? "Select a state and candidate" : donorIntel.locked ? "Enterprise donor access required" : "Candidate/state donor intelligence"} tone="up" />
           <StatCard label="Last Sync" value={formatDateTime(mapData.summary?.last_synced_at)} delta="Latest FEC finance ingestion" tone="up" />
         </div>
       </CollapsibleSection>
@@ -1237,7 +1294,7 @@ export default function ElectionMap() {
                     </Geographies>
 
                     {overlaysByState.map((group) => {
-                      const abbr = STATE_NAME_TO_ABBR[group.state];
+                      const abbr = STATE_NAME_TO_ABBR[group.state] || group.state;
                       const coords = abbr ? STATE_CENTROIDS[abbr] : null;
                       if (!coords) return null;
 
@@ -1308,7 +1365,7 @@ export default function ElectionMap() {
                     <CandidateCard
                       candidate={candidate}
                       isSelected={selectedCandidate?.candidate_id === candidate.candidate_id}
-                      onSelect={setSelectedCandidate}
+                      onSelect={selectCandidate}
                     />
                   )}
                 />
@@ -1328,14 +1385,14 @@ export default function ElectionMap() {
                   ? "Showing protected donor intelligence for this candidate/state context."
                   : "Select a candidate to inspect donor records."
               }
-              right={<Badge tone={donorIntel.locked ? "demo" : "active"}>{donorIntel.source}</Badge>}
+              right={<Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorLoading ? "Loading" : donorIntel.source : "Not requested"}</Badge>}
             >
-              {donorLoading ? (
+              {!selectedCandidate ? (
+                <EmptyState text="Select a candidate to load donor data." />
+              ) : donorLoading ? (
                 <EmptyState text="Loading donor intelligence..." />
               ) : donorIntel.locked ? (
                 <EmptyState text="Donor Intelligence is available with an Enterprise subscription." />
-              ) : !selectedCandidate ? (
-                <EmptyState text="Select a candidate to load donor data." />
               ) : donorIntel.error ? (
                 <EmptyState text={donorIntel.error} />
               ) : !donorIntel.donors.length ? (
@@ -1359,7 +1416,7 @@ export default function ElectionMap() {
               title={
                 selectedStateGroup
                   ? selectedStateGroup.state + " | Office Overlays"
-                  : "Overlay Detail"
+                  : selectedState ? selectedState + " | Office Overlays" : "National State Overview"
               }
               subtitle={
                 selectedStateGroup
@@ -1368,7 +1425,7 @@ export default function ElectionMap() {
                     (selectedStateGroup.overlays.length === 1 ? "" : "s") +
                     " | Last synced " +
                     formatDateTime(mapData.summary?.last_synced_at)
-                  : "Select a state to inspect all office overlays."
+                  : selectedState ? "No matching office overlays for this state and filter." : "Explore finance coverage across all states and the District of Columbia."
               }
               right={
                 selectedOverlay ? (
@@ -1380,7 +1437,16 @@ export default function ElectionMap() {
             >
               <div className="vs-stack">
                 {!selectedStateGroup ? (
-                  <EmptyState text="Select a highlighted state to see all live office overlays." />
+                  selectedState ? (
+                    <EmptyState text={loading ? "Loading state coverage..." : error ? "State coverage is temporarily unavailable." : "No live overlays match this state and office filter."} />
+                  ) : (
+                    <NationalStateOverview
+                      stateGroupByAbbr={stateGroupByAbbr}
+                      loading={loading}
+                      error={error}
+                      onSelectState={selectStateGroup}
+                    />
+                  )
                 ) : (
                   <>
                     <div className="vs-grid-3">
