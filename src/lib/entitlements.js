@@ -23,7 +23,7 @@ const PLAN_ENTITLEMENTS = Object.freeze({
     "finance_intelligence", "polling_intelligence", "political_signals",
     "narrative_intelligence", "power_rankings", "election_maps",
     "state_operations", "universal_search", "notifications", "basic_reports",
-    "live_data_refresh", "team_management", "mailops_iv",
+    "live_data_refresh", "team_management", "mailops_iv", "basic_ai_briefings",
   ],
   pro: [
     "executive_intelligence", "advanced_ai", "campaign_operations", "campaign_crm",
@@ -66,7 +66,7 @@ const ROUTE_RULES = [
   { prefix: "/revenue-pipeline", minimumPlan: "enterprise", entitlement: "revenue_intelligence" },
   { prefix: "/revenue-intelligence", minimumPlan: "enterprise", entitlement: "revenue_intelligence" },
   { prefix: "/opportunity-engine", minimumPlan: "enterprise", entitlement: "opportunity_engine" },
-  { prefix: "/client-portal-admin", minimumPlan: "enterprise", entitlement: "client_portal" },
+  { prefix: "/client-portal-admin", minimumPlan: "enterprise", entitlement: "client_portal", administratorOnly: true },
   { prefix: "/admin/firm-users", minimumPlan: "starter", entitlement: "team_management", administratorOnly: true },
   { prefix: "/admin/firm-invites", minimumPlan: "starter", entitlement: "team_management", administratorOnly: true },
   { prefix: "/admin/candidate-profiles", minimumPlan: "enterprise", entitlement: "firm_administration", administratorOnly: true },
@@ -116,12 +116,12 @@ const ROUTE_RULES = [
   { prefix: "/live-data-refresh", minimumPlan: "starter", entitlement: "live_data_refresh" },
   { prefix: "/intelligence-reports", minimumPlan: "starter", entitlement: "basic_reports" },
   { prefix: "/platform-tour", minimumPlan: "free", entitlement: "platform_tour" },
-  { prefix: "/billing", minimumPlan: "free", entitlement: "billing" },
+  { prefix: "/billing", minimumPlan: "free", entitlement: "billing", administratorOnly: true },
 ];
 
-const PLATFORM_ADMIN_ROLES = new Set(["platform_admin", "super_admin", "platform_operator"]);
+const PLATFORM_ADMIN_ROLES = new Set(["platform_admin", "super_admin"]);
 const ADMINISTRATOR_ROLES = new Set([
-  "platform_admin", "super_admin", "platform_operator", "admin", "firm_admin", "owner",
+  "platform_admin", "super_admin", "platform_operator", "admin", "firm_admin",
 ]);
 const EXECUTIVE_ROLES = new Set([
   ...ADMINISTRATOR_ROLES,
@@ -129,7 +129,7 @@ const EXECUTIVE_ROLES = new Set([
 ]);
 
 function userRole(user = {}) {
-  return String(user?.role || user?.user_role || "").toLowerCase().trim();
+  return String(user?.role || "").toLowerCase().trim();
 }
 
 export function normalizePlan(value = "free") {
@@ -174,7 +174,7 @@ export function canViewAdvancedNavigation(user = {}) {
 }
 
 export function getRouteRule(pathname = "") {
-  const path = String(pathname || "").split("?")[0].replace(/\/$/, "") || "/";
+  const path = String(pathname || "").split("?")[0].toLowerCase().replace(/\/$/, "") || "/";
   return ROUTE_RULES.find(
     (rule) => path === rule.prefix || path.startsWith(`${rule.prefix}/`)
   ) || null;
@@ -186,8 +186,8 @@ export function canAccessRoute({ pathname, planTier, entitlementSet, user } = {}
   if (!rule) return true;
 
   // Administrative role restrictions are checked before plan-based access.
-  if (isAdministrator(user)) return true;
-  if (rule.internal || rule.administratorOnly) return false;
+  if (isPlatformAdmin(user)) return true;
+  if (rule.internal || (rule.administratorOnly && !isAdministrator(user))) return false;
 
   const currentLevel = PLAN_LEVELS[normalizePlan(planTier)] ?? 0;
   const neededLevel = PLAN_LEVELS[normalizePlan(rule.minimumPlan)] ?? 0;
@@ -198,7 +198,7 @@ export function canAccessRoute({ pathname, planTier, entitlementSet, user } = {}
     ? entitlementSet.has(rule.entitlement)
     : Array.isArray(entitlementSet)
       ? entitlementSet.includes(rule.entitlement)
-      : true;
+      : getEntitlementsForPlan(planTier).includes(rule.entitlement);
 }
 
 export function filterNavigationForAccess(sections, access = {}) {

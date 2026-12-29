@@ -57,11 +57,23 @@ test("all-only access preserves political view and withholds the news alias",()=
  assert.equal(navigationEntryMatches(item,NEWS_NARRATIVE_PATH),false);
  assert.equal(canAccessRoute({pathname:NEWS_NARRATIVE_PATH,user,planTier:"starter",entitlementSet:new Set(["political_signals"])}),false);
 });
-test("no entitlement or insufficient plan hides consolidated item; existing admin behavior unchanged",()=>{
+test("firm administrators obey subscriptions; platform administrators retain full access",()=>{
  assert.equal(entries(visible([])).length,0);
  assert.equal(entries(visible(scopeEntitlements,"free")).length,0);
- const item=one(entries(visible([],"free",{role:"admin"})));
- assert.deepEqual(item.routeAliases,oldPaths);
+
+ for(const role of ["admin","firm_admin"]){
+  assert.equal(entries(visible([],"free",{role})).length,0);
+  assert.equal(entries(visible(scopeEntitlements,"free",{role})).length,0);
+  assert.equal(entries(visible([],"starter",{role})).length,0);
+
+  const entitled=one(entries(visible(scopeEntitlements,"starter",{role})));
+  assert.deepEqual(entitled.routeAliases,oldPaths);
+ }
+
+ for(const role of ["platform_admin","super_admin"]){
+  const item=one(entries(visible([],"free",{role})));
+  assert.deepEqual(item.routeAliases,oldPaths);
+ }
 });
 test("original route rules remain separate; untrusted aliases cannot change navigation",()=>{
  assert.equal(getRouteRule(ALL_SIGNALS_PATH).entitlement,"political_signals");

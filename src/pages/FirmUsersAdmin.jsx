@@ -377,10 +377,8 @@ export default function FirmUsersAdmin() {
 
       if (res?.data?.email_sent) {
         setMessage(`Reset email sent to ${user.email}`);
-      } else if (res?.data?.reset_link) {
-        setMessage(`Manual reset link: ${res.data.reset_link}`);
       } else {
-        setMessage("Password reset triggered.");
+        setError("Reset email was not sent. Contact platform support.");
       }
     } catch (err) {
       setError(

@@ -149,7 +149,7 @@ function RequireAuth() {
 
   if (loading) return <LoadingScreen />;
 
-  const isAuthenticated = Boolean(user || token);
+  const isAuthenticated = Boolean(user && token);
 
   if (!isAuthenticated) {
     const next = encodeURIComponent(`${location.pathname}${location.search}${location.hash}`);
@@ -168,7 +168,7 @@ function PublicOnly() {
 
   if (loading) return <LoadingScreen />;
 
-  const isAuthenticated = Boolean(user || token);
+  const isAuthenticated = Boolean(user && token);
 
   if (isAuthenticated) {
   return <Navigate to="/executive-workspace" replace />;

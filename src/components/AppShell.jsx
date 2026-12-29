@@ -3145,7 +3145,7 @@ export default function AppShell() {
 
  
 
-                  ? "Administrator"
+                  ? `Firm administrator · ${PLAN_DETAILS[planTier]?.label || "Free"}`
 
  
 

@@ -12,12 +12,12 @@ export default function EntitlementRouteGuard({ children }) {
     isAdministrator,
   } = useAuth();
 
-  if (loading) return children;
+  if (loading) return <div role="status">Checking account access...</div>;
   if (canAccessRoute(location.pathname)) return children;
 
   const rule = getRouteRule(location.pathname) || {};
 
-  if (rule.internal || rule.administratorOnly) {
+  if (rule.internal || (rule.administratorOnly && !isAdministrator)) {
     return (
       <UpgradeGate
         title="Administrator access required"
@@ -32,7 +32,7 @@ export default function EntitlementRouteGuard({ children }) {
     <UpgradeGate
       title="Upgrade to unlock this operating page"
       featureName={rule.entitlement || "This capability"}
-      requiredPlan={getUpgradeTarget(rule)}
+      requiredPlan={rule.minimumPlan || getUpgradeTarget(rule)}
       currentPlan={planTier}
     />
   );

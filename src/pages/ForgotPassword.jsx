@@ -4,8 +4,7 @@ import { api } from "../services/api";
 import Badge from "../components/ui/Badge";
 import PublicPageShell from "../components/layout/PublicPageShell.jsx";
 
-function recoveryProgress(email, message, resetLink) {
-  if (resetLink) return 100;
+function recoveryProgress(email, message) {
   if (message) return 85;
   if (String(email || "").includes("@")) return 55;
   if (email) return 30;
@@ -17,18 +16,16 @@ export default function ForgotPassword() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resetLink, setResetLink] = useState("");
 
   const progress = useMemo(
-    () => recoveryProgress(email, message, resetLink),
-    [email, message, resetLink]
+    () => recoveryProgress(email, message),
+    [email, message]
   );
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
     setMessage("");
-    setResetLink("");
     setLoading(true);
 
     try {
@@ -36,12 +33,9 @@ export default function ForgotPassword() {
 
       setMessage(
         response?.data?.message ||
-          "If that account exists, a reset link has been sent."
+          "If that account exists, a reset link will be sent. If you do not receive it, contact your administrator."
       );
 
-      if (response?.data?.reset_link) {
-        setResetLink(response.data.reset_link);
-      }
     } catch (err) {
       setError(
         err?.response?.data?.error ||
@@ -57,8 +51,8 @@ export default function ForgotPassword() {
     <PublicPageShell
       eyebrow="Password Reset"
       title="Reset your VoterSpheres password."
-      description="Enter your account email and weâ€™ll send you a secure reset link."
-      announcement="Use the same email connected to your firm workspace. If SMTP is not configured, administrators may receive a manual reset link."
+      description="Enter your account email and we will send a reset link if the account exists."
+      announcement="Use the same email connected to your firm workspace. If you do not receive an email, contact your administrator."
       announcementTone="demo"
       announcementAction={
         <Link to="/login" className="vs-button vs-button-secondary">
@@ -214,21 +208,6 @@ export default function ForgotPassword() {
           gap: 7px;
         }
 
-        .forgot-manual-link {
-          border: 1px solid rgba(96, 165, 250, 0.24);
-          border-radius: 18px;
-          background: rgba(37, 99, 235, 0.12);
-          padding: 13px 14px;
-          word-break: break-word;
-          margin-bottom: 14px;
-        }
-
-        .forgot-manual-link div:last-child {
-          margin-top: 6px;
-          color: rgba(226, 232, 240, 0.92);
-          line-height: 1.55;
-          font-size: 13px;
-        }
 
         .forgot-footer {
           margin-top: 16px;
@@ -280,15 +259,15 @@ export default function ForgotPassword() {
             </div>
             <div className="forgot-mini-kpi">
               <span>Status</span>
-              <strong>{loading ? "Sending" : message ? "Sent" : "Ready"}</strong>
+              <strong>{loading ? "Sending" : message ? "Requested" : "Ready"}</strong>
             </div>
             <div className="forgot-mini-kpi">
               <span>Destination</span>
               <strong>Login</strong>
             </div>
             <div className="forgot-mini-kpi">
-              <span>Manual Link</span>
-              <strong>{resetLink ? "Available" : "Hidden"}</strong>
+              <span>Delivery</span>
+              <strong>Email only</strong>
             </div>
           </div>
 
@@ -296,7 +275,7 @@ export default function ForgotPassword() {
             {[
               "Enter the email connected to your firm account.",
               "A secure reset link will be sent if the account exists.",
-              "Manual reset links may appear when email delivery is not configured.",
+              "Reset credentials are never displayed on this page.",
               "After resetting, return to Login and continue into the dashboard.",
             ].map((item) => (
               <div key={item} className="forgot-feature">
@@ -338,12 +317,6 @@ export default function ForgotPassword() {
             </div>
           ) : null}
 
-          {resetLink ? (
-            <div className="forgot-manual-link">
-              <div className="forgot-label">Manual reset link</div>
-              <div>{resetLink}</div>
-            </div>
-          ) : null}
 
           <form onSubmit={handleSubmit} className="forgot-form">
             <div className="forgot-field">
