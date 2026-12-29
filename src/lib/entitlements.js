@@ -1,4 +1,5 @@
 import {canAccessAdministration} from './adminAccess.js';
+import {isPoliticalNarrativeEntry, resolvePoliticalNarrativeEntry} from './politicalNarrativeNavigation.js';
 export const ENTITLEMENT_BUILD = "7.0.1-simplified-navigation-access";
 
 export const PLAN_LEVELS = Object.freeze({
@@ -211,14 +212,25 @@ export function filterNavigationForAccess(sections, access = {}) {
       if (group.visibility === "advanced" && !showAdvanced) return false;
       return true;
     })
-    .map((group) => ({
-      ...group,
-      items: (group.items || []).filter((entry) => {
-        if (entry.adminOnly && !administrator) return false;
-        if (entry.visibility === "advanced" && !showAdvanced) return false;
-        return canAccessRoute({ ...access, pathname: entry.to });
-      }),
-    }))
+    .map((group) => {
+      const items = (group.items || []).flatMap((entry) => {
+        if (entry.adminOnly && !administrator) return [];
+        if (entry.visibility === "advanced" && !showAdvanced) return [];
+        if (isPoliticalNarrativeEntry(entry)) {
+          const resolved = resolvePoliticalNarrativeEntry(entry, pathname =>
+            canAccessRoute({ ...access, pathname })
+          );
+          return resolved ? [resolved] : [];
+        }
+        return canAccessRoute({ ...access, pathname: entry.to }) ? [entry] : [];
+      });
+      // Only repair the Research shortcut if its existing starting route is inaccessible
+      // and this consolidated item is available. Other menu groups stay unchanged.
+      const unifiedEntry = items.find(isPoliticalNarrativeEntry);
+      const startAt = unifiedEntry &&
+        !canAccessRoute({ ...access, pathname: group.startAt }) ? unifiedEntry.to : group.startAt;
+      return { ...group, startAt, items };
+    })
     .filter((group) => group.items.length > 0);
 }
 

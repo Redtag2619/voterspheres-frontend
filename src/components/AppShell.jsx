@@ -20,6 +20,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
  
 
 import { navigationSections } from "../config/navigation";
+import { navigationEntryMatches, navigationDestination } from "../lib/politicalNarrativeNavigation.js";
 
  
 
@@ -111,15 +112,6 @@ function getInitials(user) {
 
  
 
-function routePath(value = "") {
-
- 
-
-  return String(value || "").split("?")[0];
-
- 
-
-}
 
  
 
@@ -275,7 +267,7 @@ export default function AppShell() {
 
  
 
-        section.items.some((item) => location.pathname === routePath(item.to))
+        section.items.some((item) => navigationEntryMatches(item, location.pathname))
 
  
 
@@ -307,7 +299,7 @@ export default function AppShell() {
 
  
 
-        (item) => location.pathname === routePath(item.to)
+        (item) => navigationEntryMatches(item, location.pathname)
 
  
 
@@ -2937,7 +2929,7 @@ export default function AppShell() {
 
  
 
-                        to={item.to}
+                        to={navigationDestination(item, location.pathname)}
 
  
 
@@ -3405,7 +3397,7 @@ export default function AppShell() {
 
  
 
-                    to={item.to}
+                    to={navigationDestination(item, location.pathname)}
 
  
 

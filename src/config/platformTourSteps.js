@@ -1,6 +1,7 @@
 
-import { navigationSections } from "./navigation";
-import { pageSectionGuides } from "./platformTourSections";
+import { navigationSections } from "./navigation.js";
+import { expandPoliticalNarrativeTourEntries, isPoliticalNarrativeEntry, POLITICAL_NARRATIVE_LABEL } from "../lib/politicalNarrativeNavigation.js";
+import { pageSectionGuides } from "./platformTourSections.js";
 
  
 
@@ -406,15 +407,15 @@ const PAGE_GUIDES = {
 
   "/political-signals": {
 
-    heading: "Live political signal monitoring",
+    heading: "Political & Narrative Intelligence — All signals",
 
     narration:
 
-      "Political Signals organizes events, filings, narratives, candidate activity, and other developments by severity, geography, source, and relevance.",
+      "The All Signals view lists your firm’s recorded political signals, including news and FEC observations. Full inventory counts are separate from filtered results. Use the search and page controls to review stored records and original sources.",
 
     value:
 
-      "Help teams detect meaningful change early and determine whether monitoring or action is required.",
+      "Review the stored source and observation date before treating a record as current or verified.",
 
   },
 
@@ -449,15 +450,15 @@ const PAGE_GUIDES = {
 
   "/narrative-intelligence": {
 
-    heading: "Narrative development and media intelligence",
+    heading: "Political & Narrative Intelligence — News & narratives",
 
     narration:
 
-      "Narrative Intelligence monitors emerging themes, coverage, message movement, sources, and the political context shaping public discussion.",
+      "The News & Narratives view includes stored public news records. Automated keyword labels are not independently verified sentiment or public opinion. Original source links and observation dates remain available for review.",
 
     value:
 
-      "Help communications teams understand which narratives are gaining attention and why they matter.",
+      "Review the original source and distinguish stored keyword labels from independently verified evidence.",
 
   },
 
@@ -1149,7 +1150,7 @@ function targetFor(item) {
 
   return {
 
-    headingText: [item.label],
+    headingText: [isPoliticalNarrativeEntry(item) ? POLITICAL_NARRATIVE_LABEL : item.label],
 
     selector:
 
@@ -1349,7 +1350,7 @@ export function getTourSteps(mode = "platform") {
 
   sections.forEach((section) => {
 
-    const eligibleItems = section.items.filter(
+    const eligibleItems = section.items.flatMap(expandPoliticalNarrativeTourEntries).filter(
 
       (item) => !String(item.to || "").startsWith("/platform-tour") &&
         (normalizedMode === "admin" || !item.adminOnly)

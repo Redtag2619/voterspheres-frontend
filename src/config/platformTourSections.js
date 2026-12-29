@@ -368,14 +368,16 @@ export const pageSectionGuides = {
   ],
   "/political-signals": [
     {
-      "heading": "Live Signal Stream",
-      "narration": "Live Signal Stream. Newest political indicators powering AI tactical intelligence.",
-      "value": "Understand what changed and when, so the next review starts from shared context rather than recollection."
+      "heading": "Full signal inventory",
+      "selector": "[data-tour='ni14-inventory']",
+      "narration": "Counts represent all stored records in the selected view, including records beyond the current page. FEC observations are not verified financial amounts.",
+      "value": "Distinguish complete scope counts from filtered results."
     },
     {
-      "heading": "Manual Signal Intake",
-      "narration": "Manual Signal Intake. Create a live political signal now. Automated polling/FEC/news ingestion can plug into this same table.",
-      "value": "Capture the right context and review the inputs before saving or generating work. The tour explains the control without submitting it."
+      "heading": "Political signal directory",
+      "selector": "[data-tour='ni14-directory']",
+      "narration": "Search stored records, apply filters, select a page size, and navigate through matching records. Open an original source when a usable link is supplied.",
+      "value": "Review the underlying recorded evidence and its provenance."
     }
   ],
   "/executive-polling-intelligence": [
@@ -428,14 +430,16 @@ export const pageSectionGuides = {
   ],
   "/narrative-intelligence": [
     {
-      "heading": "Narrative Signal Stream",
-      "narration": "Narrative Signal Stream. Latest imported news narratives and media pressure signals.",
-      "value": "Understand what changed and when, so the next review starts from shared context rather than recollection."
+      "heading": "Stored news classifications",
+      "selector": "[data-tour='ni14-classifications']",
+      "narration": "Stored automated keyword labels summarize the recorded news classifications. They are not independently assessed sentiment or measurements of public opinion.",
+      "value": "Recognize the limitations of automated labels."
     },
     {
-      "heading": "News Ingestion Control",
-      "narration": "News Ingestion Control. This section focuses on news ingestion control within Narrative Intelligence.",
-      "value": "Use this view to understand the available evidence in context, then decide what needs deeper review or accountable follow-through."
+      "heading": "News and narrative records",
+      "selector": "[data-tour='ni14-directory']",
+      "narration": "Review filtered news records, their stored dates, and original source links. Source availability is not rechecked by opening the directory.",
+      "value": "Separate a recorded article from a current source verification."
     }
   ],
   "/political-intelligence": [

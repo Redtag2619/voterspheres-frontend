@@ -1,3 +1,5 @@
+import { combinePoliticalNarrativeEntries } from "../lib/politicalNarrativeNavigation.js";
+
 // Classify existing destinations by the client task. Keep their route/access metadata.
 export function clientJourneyNavigation(sections, makeItem, makeSection) {
   const used=new Set();
@@ -27,7 +29,7 @@ export function clientJourneyNavigation(sections, makeItem, makeSection) {
       take('/candidates'),
       entries.some(e=>e.to==='/consultants')?take('/consultants'):makeItem('Consultants','/consultants','Research consultants before opening a source-linked opportunity.'),
       take('/vendors'),take('/executive-polling-intelligence'),take('/campaign-finance-intelligence'),take('/fundraising'),take('/donors'),take('/power-rankings'),
-      take('/map'),take('/political-signals'),take('/narrative-intelligence'),take('/endorsements'),take('/dark-money-exposure'),take('/political-intelligence'),take('/influence'),take('/relationship-graph'),take('/coalitions'),
+      take('/map'),combinePoliticalNarrativeEntries(take('/political-signals'),take('/narrative-intelligence')),take('/endorsements'),take('/dark-money-exposure'),take('/political-intelligence'),take('/influence'),take('/relationship-graph'),take('/coalitions'),
       take('/forecast'),take('/predictive-campaign-simulation'),take('/national-political-digital-twin'),take('/executive-ai-command-platform'),take('/political-intelligence-fabric'),take('/platform-intelligence'),take('/search'),
     ]),
     makeSection('Opportunities','Create and maintain opportunities, evaluate recommended actions and manage the consulting business.','/revenue-pipeline',[
