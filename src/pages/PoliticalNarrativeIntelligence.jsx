@@ -9,8 +9,9 @@ import "./styles/PoliticalNarrativeIntelligence.css";
 
 const fmt = n => n.toLocaleString();
 const label = s => String(s || "Unknown").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
-const typeLabel = s => s === "fec" ? "FEC observations" : s === "mailops" ? "Mail operations" : label(s);
-const initialForm = {title:"",summary:"",signal_type:"news",source:"Manual",state:"",county:"",severity:"medium",url:""};
+const typeLabel = s => s === "acceptance_test" ? "Acceptance test (historical)" : s === "fec" ? "FEC observations" : s === "mailops" ? "Mail operations" : label(s);
+const initialForm = {title:"",summary:"",signal_type:"general",source:"Manual",state:"",county:"",severity:"medium",url:""};
+const manualTypes = TYPES.filter(x=>x!=="news");
 const button = "vs-button vs-button-secondary";
 const primaryButton = "vs-button vs-button-primary";
 function PanelHeading({children}){
@@ -75,6 +76,7 @@ function Directory({scope}){
  async function mutate(kind,e){
   e?.preventDefault();
   if(inFlight.current||!(kind==="manual"?cap?.manual_signal:cap?.import_news))return;
+  if(kind==="manual"&&!manualTypes.includes(form.signal_type)){setNotice("Choose a manual non-news signal type.");return;}
   if(kind==="manual"&&form.url&&!safeLink(form.url)){setNotice("Enter a valid HTTP or HTTPS source URL.");return;}
   inFlight.current=true;setBusy(true);setNotice("");
   try{
@@ -82,7 +84,7 @@ function Directory({scope}){
     const result=await api.createPoliticalSignal({...form,title:form.title.trim(),summary:form.summary.trim()});
     if(!alive.current)return;
     if(result?.ok!==true||!result.signal)throw new Error("unconfirmed");
-    setNotice("Signal saved.");setForm(initialForm);
+    setNotice(news?"Manual signal saved. View it under All signals.":"Signal saved.");setForm(initialForm);
    }else{
     const result=await api.ingestNewsNarrative({limit:25});
     if(!alive.current)return;
@@ -136,10 +138,10 @@ function Directory({scope}){
    </section>
    {(cap.manual_signal||cap.import_news)&&<section className="vs-section-card ni13-panel"><PanelHeading>Signal intake</PanelHeading>
     {cap.import_news&&<div className="ni13-import"><p>Retrieve current items from the configured public RSS sources. This can create new stored signals.</p><button type="button" className={primaryButton} disabled={busy} onClick={()=>mutate("import")}>Import public news</button></div>}
-    {cap.manual_signal&&<details><summary>Add a manual signal</summary><form className="ni13-filter ni13-manual" onSubmit={e=>mutate("manual",e)}>
+    {cap.manual_signal&&<details><summary>Add a manual signal</summary><p>Manual observations appear under All signals. Use the public news import for sourced news.</p><form className="ni13-filter ni13-manual" onSubmit={e=>mutate("manual",e)}>
      <label className="ni13-field ni13-wide">Title<input required maxLength={500} value={form.title} onChange={e=>changeForm("title",e.target.value)}/></label>
      <label className="ni13-field ni13-wide">Summary<textarea rows={4} maxLength={2500} value={form.summary} onChange={e=>changeForm("summary",e.target.value)}/></label>
-     <SelectField label="Signal type" value={form.signal_type} options={TYPES.map(x=>[x,typeLabel(x)])} all={null} onChange={v=>changeForm("signal_type",v)}/>
+     <SelectField label="Signal type" value={form.signal_type} options={manualTypes.map(x=>[x,typeLabel(x)])} all={null} onChange={v=>changeForm("signal_type",v)}/>
      <SelectField label="Severity" value={form.severity} options={SEVERITIES.slice(0,4)} all={null} onChange={v=>changeForm("severity",v)}/>
      <label className="ni13-field">Source<input maxLength={160} value={form.source} onChange={e=>changeForm("source",e.target.value)}/></label>
      <SelectField label="State" value={form.state} options={STATES.map(x=>[x,x])} all="Not specified" onChange={v=>{changeForm("state",v);changeForm("county","");}}/>
