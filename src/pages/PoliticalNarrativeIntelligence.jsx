@@ -10,8 +10,11 @@ const fmt = n => n.toLocaleString();
 const label = s => String(s || "Unknown").replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
 const typeLabel = s => s === "fec" ? "FEC observations" : s === "mailops" ? "Mail operations" : label(s);
 const initialForm = {title:"",summary:"",signal_type:"news",source:"Manual",state:"",county:"",severity:"medium",url:""};
-const button = "vs-button vs-button-secondary ni14-secondary";
-const primaryButton = "vs-button ni14-primary";
+const button = "vs-button vs-button-secondary";
+const primaryButton = "vs-button vs-button-primary";
+function PanelHeading({children}){
+ return <div className="vs-section-head"><div className="vs-section-title-wrap"><h2 className="vs-section-title">{children}</h2></div></div>;
+}
 function SelectField({label: field, value, options, onChange, all = "All", required = false}){
  return <label className="ni13-field">{field}<select value={value} onChange={e=>onChange(e.target.value)} required={required}>
  {all !== null && <option value="">{all}</option>}
@@ -34,7 +37,7 @@ function Signal({row,news}){
   {news&&<><div><dt>Keyword label</dt><dd>{label(row.narrative_classification)}</dd></div><div><dt>Published (UTC)</dt><dd>{row.published_at?row.published_at.replace("T"," ").replace(".000Z",""):"Unknown"}</dd></div></>}
   {row.signal_score!=null&&<div><dt>Stored signal score</dt><dd>{row.signal_score}</dd></div>}
   </dl>
-  <div>{url?<a className={button+" ni14-source-link"} href={url} target="_blank" rel="noopener noreferrer">View original source</a>:<small>No usable source link supplied.</small>}</div>
+  <div>{url?<a className="ni13-source-link" href={url} target="_blank" rel="noopener noreferrer">View original source</a>:<small>No usable source link supplied.</small>}</div>
  </article>;
 }
 function Directory({scope}){
@@ -89,26 +92,26 @@ function Directory({scope}){
    if(alive.current){setBusy(false);setOffset(0);refresh(n=>n+1);}
   }
  }
- return <PageShell title="Political & Narrative Intelligence" description="Review recorded political signals, public news sources, and stored classifications in one workspace." actions={<button type="button" className={button+" ni14-refresh"} onClick={()=>refresh(n=>n+1)}>Refresh intelligence</button>}>
+ return <PageShell title="Political & Narrative Intelligence" description="Review recorded political signals, public news sources, and stored classifications in one workspace." actions={<button type="button" className={button+" ni141-refresh"} onClick={()=>refresh(n=>n+1)}>Refresh intelligence</button>}>
  <div className="ni13">
   <nav className="ni13-tabs" aria-label="Intelligence views">
    {(scope==="all"||cap?.all_signals)&&<Link to="/political-signals" aria-current={!news?"page":undefined}>All signals</Link>}
    {(news||cap?.news_narratives)&&<Link to="/narrative-intelligence" aria-current={news?"page":undefined}>News & narratives</Link>}
   </nav>
   {notice&&<p className="ni13-notice" role="status">{notice}</p>}
-  {active?.error?<div className="ni13-panel" role="alert">{active.error} <button type="button" className={button} onClick={reset}>Reset filters and retry</button></div>:!data?<p role="status">Loading intelligence...</p>:<>
+  {active?.error?<div className="vs-section-card ni13-panel" role="alert">{active.error} <button type="button" className={button} onClick={reset}>Reset filters and retry</button></div>:!data?<p role="status">Loading intelligence...</p>:<>
    <section className="ni13-metrics" aria-label="Full scope inventory" data-tour="ni14-inventory">
     <Metric name={news?"Recorded news items":"Recorded signals"} value={s.total} detail="All records in this view"/>
     {!news&&<><Metric name="News items" value={s.news}/><Metric name="Other signal types" value={s.non_news}/><Metric name="FEC / fundraising observations" value={s.fec_or_fundraising} detail="Not verified financial totals"/></>}
     <Metric name="High or critical severity" value={s.high+s.critical}/>
     <Metric name="Stored source links" value={s.stored_url_count} detail="Availability not rechecked"/>
    </section>
-   {news&&<section className="ni13-panel" data-tour="ni14-classifications"><h2>Stored news classifications</h2><p>Automated keyword labels, not independently verified sentiment or public opinion.</p><div className="ni13-metrics ni13-labels">{DIRECTIONS.map(k=><Metric key={k} name={label(k)} value={s[k]}/>)}</div></section>}
-   <details className="ni13-panel"><summary>Recorded source coverage ({fmt(data.coverage.total_sources)} source groups)</summary><p>Full view, not limited by filters. Latest recorded observations are shown as stored; source availability has not been rechecked. Records without an observation timestamp: {fmt(s.missing_observed)}.</p>
+   {news&&<section className="vs-section-card ni13-panel" data-tour="ni14-classifications"><PanelHeading>Stored news classifications</PanelHeading><p>Automated keyword labels, not independently verified sentiment or public opinion.</p><div className="ni13-metrics ni13-labels">{DIRECTIONS.map(k=><Metric key={k} name={label(k)} value={s[k]}/>)}</div></section>}
+   <details className="vs-section-card ni13-panel"><summary>Recorded source coverage ({fmt(data.coverage.total_sources)} source groups)</summary><p>Full view, not limited by filters. Latest recorded observations are shown as stored; source availability has not been rechecked. Records without an observation timestamp: {fmt(s.missing_observed)}.</p>
     {data.coverage.truncated&&<p>Showing the 25 largest source groups.</p>}
     <div className="ni13-source-list">{data.coverage.sources.map((r,i)=><div key={i}><strong>{displayText(r.source)||"Unspecified source"}</strong><span>{fmt(r.records)} records</span><small>Latest observation: {r.latest_observed_at||"Unknown"}</small></div>)}</div>
    </details>
-   <section className="ni13-panel" data-tour="ni14-directory"><h2>{news?"News & narrative records":"Political signal directory"}</h2>
+   <section className="vs-section-card ni13-panel" data-tour="ni14-directory"><PanelHeading>{news?"News & narrative records":"Political signal directory"}</PanelHeading>
     <form onSubmit={apply} className="ni13-filter">
      <label className="ni13-field">Search records<input value={draft.q} maxLength={120} onChange={e=>change("q",e.target.value)} placeholder="Title, summary, location"/></label>
      <SelectField label="State" value={draft.state} options={[...STATES.map(x=>[x,x]),["UNKNOWN","Not specified"]]} onChange={v=>change("state",v)}/>
@@ -123,9 +126,9 @@ function Directory({scope}){
     <div className="ni13-results-head"><p role="status">Showing {shownRange(p)} of {fmt(p.total_matching)} matching records / {fmt(s.total)} total in this view</p><SelectField label="Per page" value={String(limit)} options={["25","50","100"]} all={null} onChange={v=>{setLimit(Number(v));setOffset(0);}}/></div>
     <div className="ni13-list">{data.results.map(row=><Signal key={row.id} row={row} news={news}/>)}</div>
     {!data.results.length&&<p>{p.total_matching?"No records on this page. Return to an earlier page.":"No records match the current filters."}</p>}
-    <div className="ni13-pagination"><div><button type="button" className={button} disabled={!p.has_previous||busy} onClick={()=>setOffset(Math.max(0,offset-limit))}>Previous</button><button type="button" className={button+" ni14-next"} disabled={!p.has_next||busy} onClick={()=>setOffset(offset+limit)}>Next</button></div><small>Page {Math.floor(offset/limit)+1} of {Math.max(1,Math.ceil(p.total_matching/limit))}</small></div>
+    <div className="ni13-pagination"><div><button type="button" className={button} disabled={!p.has_previous||busy} onClick={()=>setOffset(Math.max(0,offset-limit))}>Previous</button><button type="button" className={button} disabled={!p.has_next||busy} onClick={()=>setOffset(offset+limit)}>Next</button></div><small>Page {Math.floor(offset/limit)+1} of {Math.max(1,Math.ceil(p.total_matching/limit))}</small></div>
    </section>
-   {(cap.manual_signal||cap.import_news)&&<section className="ni13-panel"><h2>Signal intake</h2>
+   {(cap.manual_signal||cap.import_news)&&<section className="vs-section-card ni13-panel"><PanelHeading>Signal intake</PanelHeading>
     {cap.import_news&&<div className="ni13-import"><p>Retrieve current items from the configured public RSS sources. This can create new stored signals.</p><button type="button" className={primaryButton} disabled={busy} onClick={()=>mutate("import")}>Import public news</button></div>}
     {cap.manual_signal&&<details><summary>Add a manual signal</summary><form className="ni13-filter ni13-manual" onSubmit={e=>mutate("manual",e)}>
      <label className="ni13-field ni13-wide">Title<input required maxLength={500} value={form.title} onChange={e=>changeForm("title",e.target.value)}/></label>
@@ -139,7 +142,7 @@ function Directory({scope}){
      <button className={primaryButton} disabled={busy||!form.title.trim()} type="submit">Save signal</button>
     </form></details>}
    </section>}
-   {cap.narrative_workflows&&<section className="ni13-panel ni13-workflows"><h2>Existing workflows</h2><Link className={button} to="/signal-matching">Workspace signal matching</Link><Link className={button} to="/narrative-response">Narrative response records</Link></section>}
+   {cap.narrative_workflows&&<section className="vs-section-card ni13-panel ni13-workflows"><PanelHeading>Existing workflows</PanelHeading><div className="ni13-workflow-links"><Link to="/signal-matching">Workspace signal matching</Link><Link to="/narrative-response">Narrative response records</Link></div></section>}
   </>}
  </div></PageShell>;
 }

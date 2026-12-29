@@ -121,14 +121,27 @@ test("tour retains both existing views and targets actual shared interface secti
   }
  }
 });
-test("orange palette uses brand token; accessible dark button text, visible focus, red severity, and scoped responsive CSS",()=>{
+test("Campaign Overview palette uses shared section and button classes, neutral metrics and matching link colors",()=>{
  const css=read("src/pages/styles/PoliticalNarrativeIntelligence.css"),ui=read("src/pages/PoliticalNarrativeIntelligence.jsx");
- assert.match(css,/--ni-orange: var\(--vs-orange, #fb923c\)/);
- assert.match(css,/\.ni13-tabs a\[aria-current=page\].*background: var\(--ni-orange\);.*color: var\(--ni-on-orange\)/);
- assert.match(css,/\.ni13 \.ni14-primary \{ background: var\(--ni-orange\); color: var\(--ni-on-orange\)/);
- assert.match(css,/\.ni13-high,\.ni13-critical \{ color: #ffc0c7; background: #3b202c/);
- assert.match(css,/:focus-visible/);assert.match(css,/@media\(max-width:620px\)/);
- assert.doesNotMatch(css,/(^|\})\s*(?:body|:root|html|\.vs-button)\b/);
+ assert.match(ui,/className="vs-section-card ni13-panel"/);
+ assert.match(ui,/className="vs-section-title"/);
+ assert.match(ui,/const button = "vs-button vs-button-secondary"/);
+ assert.match(ui,/const primaryButton = "vs-button vs-button-primary"/);
+ assert.match(css,/\.ni13-metric strong \{[^}]*color: inherit;[^}]*font-size: 26px/);
+ assert.match(css,/\.ni13 a \{ color: #60a5fa; text-decoration: underline; text-underline-offset: 3px/);
+ assert.match(css,/background: var\(--vs-bg-secondary,#101b30\); color: var\(--vs-text,#e2e8f0\)/);
+ assert.match(css,/--ni-muted: var\(--vs-text-muted,#b8c4d4\)/);
+ assert.match(css,/border: 1px solid rgba\(148,163,184,\.24\); border-radius: 12px; padding: 16px/);
+ assert.doesNotMatch(css,/--ni-orange|ni14-primary|ni14-secondary|linear-gradient/);
  assert.match(ui,/className=\{primaryButton\} type="submit">Apply filters/);
- assert.match(ui,/className=\{button\+" ni14-source-link"\}/);
+ assert.match(ui,/className="ni13-source-link" href=\{url\} target="_blank" rel="noopener noreferrer"/);
+});
+test("theme is page scoped with visible amber focus, responsive layout and preserved stored severity colors",()=>{
+ const css=read("src/pages/styles/PoliticalNarrativeIntelligence.css");
+ assert.match(css,/\.ni13-high,\.ni13-critical \{ color: #ffc0c7; background: #3b202c/);
+ assert.match(css,/:focus-visible[^}]*outline: 2px solid #fbbf24; outline-offset: 4px/);
+ assert.match(css,/\.ni13-tabs a\[aria-current=page\] \{ border-color: #60a5fa/);
+ assert.match(css,/\.ni13-signal \{[^}]*padding: 14px 0; border-bottom: 1px solid rgba\(148,163,184,\.22\)/);
+ assert.match(css,/@media\(max-width:620px\)/);
+ assert.doesNotMatch(css,/(^|\})\s*(?:body|:root|html|\.vs-button|\.vs-section-card)\b/);
 });
