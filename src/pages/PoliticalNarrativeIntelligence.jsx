@@ -102,9 +102,9 @@ function Directory({scope}){
   {active?.error?<div className="vs-section-card ni13-panel" role="alert">{active.error} <button type="button" className={button} onClick={reset}>Reset filters and retry</button></div>:!data?<p role="status">Loading intelligence...</p>:<>
    <section className="ni13-metrics" aria-label="Full scope inventory" data-tour="ni14-inventory">
     <Metric name={news?"Recorded news items":"Recorded signals"} value={s.total} detail="All records in this view"/>
-    {!news&&<><Metric name="News items" value={s.news}/><Metric name="Other signal types" value={s.non_news}/><Metric name="FEC / fundraising observations" value={s.fec_or_fundraising} detail="Not verified financial totals"/></>}
+    {!news&&<><Metric name="News items" value={s.news}/><Metric name="Other signal types" value={s.non_news}/><Metric name="FEC / fundraising" value={s.fec_or_fundraising} detail="Observations, not verified totals"/></>}
     <Metric name="High or critical severity" value={s.high+s.critical}/>
-    <Metric name="Stored source links" value={s.stored_url_count} detail="Availability not rechecked"/>
+    <Metric name="Source groups" value={data.coverage.total_sources} detail="Grouped by recorded source"/>
    </section>
    {news&&<section className="vs-section-card ni13-panel" data-tour="ni14-classifications"><PanelHeading>Stored news classifications</PanelHeading><p>Automated keyword labels, not independently verified sentiment or public opinion.</p><div className="ni13-metrics ni13-labels">{DIRECTIONS.map(k=><Metric key={k} name={label(k)} value={s[k]}/>)}</div></section>}
    <details className="vs-section-card ni13-panel"><summary>Recorded source coverage ({fmt(data.coverage.total_sources)} source groups)</summary><p>Full view, not limited by filters. Latest recorded observations are shown as stored; source availability has not been rechecked. Records without an observation timestamp: {fmt(s.missing_observed)}.</p>
