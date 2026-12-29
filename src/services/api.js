@@ -1093,6 +1093,9 @@ export const api = {
   emitWorkspacePulse: (id, payload = {}) =>
     tryPost([`/workspace-operating-room/${id}/pulse`], payload),
 
+  politicalSignalReliability: (signal) =>
+    unwrap(http.get("/political-signals/reliability", { signal, skipWorkspaceInjection: true })),
+
   politicalSignalDirectory: (params = {}, signal) =>
     unwrap(http.get("/political-signals/directory", { params, signal, skipWorkspaceInjection: true })),
 

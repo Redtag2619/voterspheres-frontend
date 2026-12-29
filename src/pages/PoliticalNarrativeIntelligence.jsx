@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api";
 import PageShell from "../components/ui/PageShell";
 import { STATES, TYPES, DIRECTIONS, SEVERITIES, EMPTY_FILTERS, directoryParams, validateDirectory, safeLink, displayText, shownRange, importMessage } from "../lib/politicalSignalDirectoryRead.mjs";
+import IntelligenceReliabilityDashboard from "./IntelligenceReliabilityDashboard.jsx";
 import "./styles/PoliticalNarrativeIntelligence.css";
 
 const fmt = n => n.toLocaleString();
@@ -42,6 +43,7 @@ function Signal({row,news}){
 }
 function Directory({scope}){
  const news=scope==="news";
+ const [reliability,setReliability]=useState(false);
  const [draft,setDraft]=useState({...EMPTY_FILTERS}), [filters,setFilters]=useState({...EMPTY_FILTERS});
  const [limit,setLimit]=useState(50),[offset,setOffset]=useState(0),[generation,refresh]=useState(0);
  const params=directoryParams(filters,limit,offset,scope);
@@ -64,6 +66,8 @@ function Directory({scope}){
   load();return()=>{current=false;controller.abort();};
  },[requestKey]);
  const active=response?.key===requestKey?response:null,data=active?.data,cap=data?.capabilities,p=data?.pagination,s=data?.summary;
+ const reliabilityAllowed=Boolean(cap?.all_signals&&cap?.news_narratives&&cap?.import_news);
+ const reliabilityVisible=reliability&&reliabilityAllowed;
  const change=(k,v)=>setDraft(old=>({...old,[k]:v}));
  const apply=e=>{e.preventDefault();setFilters({...draft});setOffset(0);refresh(n=>n+1);};
  const reset=()=>{setDraft({...EMPTY_FILTERS});setFilters({...EMPTY_FILTERS});setOffset(0);refresh(n=>n+1);};
@@ -92,12 +96,14 @@ function Directory({scope}){
    if(alive.current){setBusy(false);setOffset(0);refresh(n=>n+1);}
   }
  }
- return <PageShell title="Political & Narrative Intelligence" description="Review recorded political signals, public news sources, and stored classifications in one workspace." actions={<button type="button" className={button+" ni141-refresh"} onClick={()=>refresh(n=>n+1)}>Refresh intelligence</button>}>
+ return <PageShell title="Political & Narrative Intelligence" description="Review recorded political signals, public news sources, and stored classifications in one workspace." actions={reliabilityVisible?null:<button type="button" className={button+" ni141-refresh"} onClick={()=>refresh(n=>n+1)}>Refresh intelligence</button>}>
  <div className="ni13">
   <nav className="ni13-tabs" aria-label="Intelligence views">
-   {(scope==="all"||cap?.all_signals)&&<Link to="/political-signals" aria-current={!news?"page":undefined}>All signals</Link>}
-   {(news||cap?.news_narratives)&&<Link to="/narrative-intelligence" aria-current={news?"page":undefined}>News & narratives</Link>}
+   {(scope==="all"||cap?.all_signals)&&<Link to="/political-signals" aria-current={!news&&!reliabilityVisible?"page":undefined} onClick={()=>setReliability(false)}>All signals</Link>}
+   {(news||cap?.news_narratives)&&<Link to="/narrative-intelligence" aria-current={news&&!reliabilityVisible?"page":undefined} onClick={()=>setReliability(false)}>News & narratives</Link>}
+   {reliabilityAllowed&&<button type="button" className={button+" ni24-tab"} aria-pressed={reliabilityVisible} disabled={busy} onClick={()=>setReliability(v=>!v)}>Reliability dashboard</button>}
   </nav>
+  {reliabilityVisible?<IntelligenceReliabilityDashboard onBack={()=>setReliability(false)}/>:<>
   {notice&&<p className="ni13-notice" role="status">{notice}</p>}
   {active?.error?<div className="vs-section-card ni13-panel" role="alert">{active.error} <button type="button" className={button} onClick={reset}>Reset filters and retry</button></div>:!data?<p role="status">Loading intelligence...</p>:<>
    <section className="ni13-metrics" aria-label="Full scope inventory" data-tour="ni14-inventory">
@@ -143,6 +149,7 @@ function Directory({scope}){
     </form></details>}
    </section>}
    {cap.narrative_workflows&&<section className="vs-section-card ni13-panel ni13-workflows"><PanelHeading>Existing workflows</PanelHeading><div className="ni13-workflow-links"><Link to="/signal-matching">Workspace signal matching</Link><Link to="/narrative-response">Narrative response records</Link></div></section>}
+  </>}
   </>}
  </div></PageShell>;
 }
