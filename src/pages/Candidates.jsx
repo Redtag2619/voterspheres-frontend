@@ -4,7 +4,9 @@ import SharedConsultantEvidencePanel from "../components/consultants/SharedConsu
 import {useWorkflowScope} from "../context/WorkflowScopeContext.jsx";
 import {useCandidateCycleFilters} from "../hooks/useCandidateCycleFilters.js";
 import {cycleOptions, initialCycle} from "../lib/electionCycleOptions.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "../context/AuthContext.jsx";
+import { CAMPAIGN_TEAM_FIELDS, campaignTeamSnapshot, buildCampaignTeamPatch, canEditCampaignTeam, validateCampaignTeamResponse, mergeCampaignTeam } from "../lib/candidateCampaignTeam.mjs";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../services/api";
 import PageShell from "../components/ui/PageShell";
@@ -297,6 +299,123 @@ function EditField({ label, type = "text", value, onChange, placeholder }) {
         <input className="vs-input" type={type} value={value || ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder || ""} />
       )}
     </div>
+  );
+}
+
+function CampaignTeamEditor({ candidateId, profile, canEdit, busy, onSaved }) {
+  const [draft, setDraft] = useState(null);
+  const [original, setOriginal] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState(null);
+  const [conflict, setConflict] = useState(false);
+  const mounted = useRef(false);
+  const pending = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  async function startEditing() {
+    if (!canEdit || busy || pending.current) return;
+    pending.current = true;
+    setOpening(true);
+    setMessage(null);
+    try {
+      // Read the current profile before every edit, including after a conflict.
+      const response = await api.get(`/candidates/${candidateId}`, { timeout: 10000 });
+      const payload = response?.data;
+      if (payload?.ok !== true || String(payload.candidate?.id) !== String(candidateId) || !payload.profile) {
+        throw new Error("Invalid candidate response");
+      }
+      const team = validateCampaignTeamResponse({ok:true,candidate_id:candidateId,team:payload.profile}, candidateId);
+      if (!mounted.current) return;
+      const initial = campaignTeamSnapshot(team);
+      onSaved(candidateId, team);
+      setOriginal(initial);
+      setDraft({ ...initial });
+      setConflict(false);
+    } catch {
+      if (mounted.current) setMessage({ error: true, text: "Could not load the current campaign team. Please try again." });
+    } finally {
+      pending.current = false;
+      if (mounted.current) setOpening(false);
+    }
+  }
+
+  async function saveTeam(event) {
+    event.preventDefault();
+    if (!canEdit || busy || !draft || !original || conflict || pending.current) return;
+    let body;
+    try {
+      body = buildCampaignTeamPatch(original, draft);
+      if (!body) { setDraft(null); setMessage({ text: "No changes to save." }); return; }
+    } catch (error) {
+      setMessage({ error: true, text: error.message });
+      return;
+    }
+    pending.current = true;
+    setSaving(true);
+    setMessage(null);
+    try {
+      const response = await api.patch(`/candidates/${candidateId}/campaign-team`, body, { timeout: 15000 });
+      const team = validateCampaignTeamResponse(response?.data, candidateId);
+      if (!mounted.current) return;
+      onSaved(candidateId, team);
+      setDraft(null);
+      setMessage({ text: "Campaign team saved." });
+    } catch (error) {
+      if (!mounted.current) return;
+      const status = error?.response?.status;
+      // Conflicts and uncertain failures require a fresh candidate read before retry.
+      if (status !== 400) setConflict(true);
+      setMessage({ error: true, text: status === 409
+        ? "The campaign team changed. Cancel and reopen the editor to review the current values."
+        : status === 403 || status === 401
+          ? "Administrator access is required to save campaign team information."
+          : status === 400
+            ? "Please check the staff names and try again."
+            : "Save could not be confirmed. Cancel and reopen the editor before retrying." });
+    } finally {
+      pending.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  const editing = Boolean(draft && canEdit);
+  return (
+    <SectionCard
+      title="Campaign Team"
+      subtitle="Enriched staff and leadership signals."
+      right={canEdit && !editing ? (
+        <button type="button" className="vs-button vs-button-secondary" onClick={startEditing} disabled={busy || saving || opening}>{opening ? "Loading..." : "Edit Campaign Team"}</button>
+      ) : null}
+    >
+      {editing ? (
+        <form onSubmit={saveTeam} className="vs-stack">
+          <div className="vs-grid-2">
+            {CAMPAIGN_TEAM_FIELDS.map(({key, label}) => (
+              <label key={key} className="vs-card-muted" style={{padding:"12px 14px",display:"grid",gap:"6px",minHeight:"84px"}}>
+                <span className="vs-stat-label">{label}</span>
+                <input className="vs-input" type="text" value={draft[key]} maxLength={200} disabled={saving || busy || conflict}
+                  onChange={e => setDraft(prev => ({...prev,[key]:e.target.value}))} />
+              </label>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+            <button type="submit" className="vs-button" disabled={saving || busy || conflict}>{saving ? "Saving..." : "Save Campaign Team"}</button>
+            <button type="button" className="vs-button vs-button-secondary" disabled={saving}
+              onClick={() => { setDraft(null); setMessage(null); }}>Cancel</button>
+          </div>
+          <div style={{color:"var(--vs-text-muted)",fontSize:"12px"}}>Leave a name blank to remove it from this shared candidate profile.</div>
+        </form>
+      ) : (
+        <div className="vs-grid-2">
+          {CAMPAIGN_TEAM_FIELDS.map(({key,label}) => <DetailField key={key} label={label} value={profile?.[key] || "N/A"} />)}
+        </div>
+      )}
+      {message ? <div className="vs-banner" role={message.error ? "alert" : "status"} style={{marginTop:"12px"}}>{message.text}</div> : null}
+    </SectionCard>
   );
 }
 
@@ -848,6 +967,7 @@ function CandidateExecutiveHeader({
 }
 
 export default function Candidates() {
+  const auth = useAuth();
   const workflow = useWorkflowScope();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2001,14 +2121,18 @@ export default function Candidates() {
                 </div>
 
                 <div id="candidate-team-section" className="candidate-section-anchor">
-                <SectionCard title="Campaign Team" subtitle="Enriched staff and leadership signals.">
-                  <div className="vs-grid-2">
-                    <DetailField label="Chief of Staff" value={profile?.chief_of_staff_name || "N/A"} />
-                    <DetailField label="Campaign Manager" value={profile?.campaign_manager_name || "N/A"} />
-                    <DetailField label="Finance Director" value={profile?.finance_director_name || "N/A"} />
-                    <DetailField label="Political Director" value={profile?.political_director_name || "N/A"} />
-                  </div>
-                </SectionCard>
+                <CampaignTeamEditor
+                  key={`${filters.cycle}:${selectedCandidateId}:${detailCandidate.id}:${auth.user?.id || ""}:${auth.isPlatformAdmin}`}
+                  candidateId={String(detailCandidate.id)}
+                  profile={profile}
+                  canEdit={canEditCampaignTeam({
+                    isPlatformAdmin: auth.isPlatformAdmin, loading: auth.loading,
+                    isAuthenticated: auth.isAuthenticated, selectedId: selectedCandidateId,
+                    detailId: detailCandidate.id, detailReady: Boolean(selectedDetail.profile) && !detailError
+                  })}
+                  busy={savingProfile || savingLocks || savingVerification || refreshingProfile || refreshingAll || loadingDetail}
+                  onSaved={(id, team) => setSelectedDetail(prev => mergeCampaignTeam(prev, id, team))}
+                />
                 </div>
 
                 <div id="candidate-protection-section" className="candidate-section-anchor">
