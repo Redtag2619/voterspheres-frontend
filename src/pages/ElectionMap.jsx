@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mapSearch, writeMapSearch } from "../lib/directoryNavigationSR132.mjs";
 import {
@@ -688,6 +688,7 @@ export default function ElectionMap() {
   // No drilldown is the intentional national overview, not an incomplete selection.
   const detailKey = JSON.stringify([location.key,requestKey,selectedState,selectedOffice]);
   const [detail,setDetail] = useState(null);
+  const pendingDonorScroll = useRef(null);
   const drilldown = detail?.key === detailKey ? detail.value :
     selectedState ? {state:selectedState,office:"",candidate:null} : null;
   const setDrilldown = value => setDetail({key:detailKey,value});
@@ -796,6 +797,21 @@ export default function ElectionMap() {
       (requested?.candidate_id != null && candidate.candidate_id === requested.candidate_id)
     ) || candidates[0];
   }, [selectedOverlay, drilldown?.office, drilldown?.candidate]);
+
+  // Only a deliberate candidate click can request a scroll. Consume the intent
+  // after React has committed the selected candidate and donor section.
+  useLayoutEffect(() => {
+    const pending = pendingDonorScroll.current;
+    if (!pending) return;
+    pendingDonorScroll.current = null;
+    if (pending.key !== detailKey || detail?.key !== detailKey ||
+        detail.value?.candidate !== pending.candidate || selectedCandidate !== pending.candidate) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    document.getElementById("election-donors-section")?.scrollIntoView({
+      behavior: reduceMotion ? "instant" : "smooth",
+      block: "start",
+    });
+  }, [detail, detailKey, selectedCandidate]);
 
   const donorSelectionKey = selectedOverlay?.state && selectedCandidate
     ? JSON.stringify([requestKey, selectedOverlay.state, selectedCandidate.candidate_id || "", selectedCandidate.name || ""])
@@ -953,6 +969,7 @@ export default function ElectionMap() {
 
   const selectCandidate = (candidate) => {
     if (!selectedOverlay || !candidate) return;
+    pendingDonorScroll.current = { key: detailKey, candidate };
     setDrilldown({ state: selectedOverlay.state, office: selectedOverlay.office, candidate });
   };
 
