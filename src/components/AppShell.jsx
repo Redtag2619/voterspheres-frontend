@@ -11,16 +11,17 @@ import BackToTop from "./BackToTop";
 
  
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
  
 
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
  
 
 import { navigationSections } from "../config/navigation";
 import { navigationEntryMatches, navigationDestination } from "../lib/politicalNarrativeNavigation.js";
+import { sectionStartDestination, searchNavigationEntries } from "../lib/platformNavigationSearch.mjs";
 
  
 
@@ -124,6 +125,9 @@ export default function AppShell() {
  
 
   const location = useLocation();
+  const navigate = useNavigate();
+  const searchRef = useRef(null);
+  const mobileMenuRef = useRef(null);
 
  
 
@@ -235,25 +239,21 @@ export default function AppShell() {
 
  
 
-  const visibleFlattenedNavigation = useMemo(
-
- 
-
-    () => flattenNavigation(visibleNavigation),
-
- 
-
-    [visibleNavigation]
-
- 
-
+  // Discovery remains limited to pages the existing role/plan filter allows.
+  // Core/All still controls menus, not whether an otherwise authorized page can be found.
+  const discoveryNavigation = useMemo(
+    () => filterNavigationForAccess(navigationSections, {
+      planTier, entitlementSet, user, navigationMode: canViewAllPages ? "all" : "core",
+    }),
+    [planTier, entitlementSet, user, canViewAllPages]
   );
-
- 
-
- 
-
- 
+  const visibleFlattenedNavigation = useMemo(
+    () => flattenNavigation(discoveryNavigation),
+    [discoveryNavigation]
+  );
+  const homeDestination = canAccessRoute("/executive-workspace")
+    ? "/executive-workspace"
+    : visibleNavigation.map(sectionStartDestination).find(Boolean) || null;
 
   const activeSection = useMemo(() => {
 
@@ -263,7 +263,7 @@ export default function AppShell() {
 
  
 
-      visibleNavigation.find((section) =>
+      discoveryNavigation.find((section) =>
 
  
 
@@ -279,7 +279,7 @@ export default function AppShell() {
 
  
 
-  }, [location.pathname, visibleNavigation]);
+  }, [location.pathname, discoveryNavigation]);
 
  
 
@@ -323,57 +323,31 @@ export default function AppShell() {
 
  
 
-  const searchResults = useMemo(() => {
+  const searchResults = useMemo(
+    () => searchNavigationEntries(visibleFlattenedNavigation, query),
+    [query, visibleFlattenedNavigation]
+  );
+  const searchOpen = Boolean(query.trim());
 
- 
+  useEffect(() => {
+    setOpenMenu("");
+    setMobileOpen(false);
+    setQuery("");
+  }, [location.key]);
 
-    const q = query.trim().toLowerCase();
+  function changeNavigationMode(keepMobile = false) {
+    setNavigationMode(current => current === "core" ? "all" : "core");
+    setOpenMenu("");
+    if (!keepMobile) setMobileOpen(false);
+    setQuery("");
+  }
 
- 
-
-    if (!q) return [];
-
- 
-
- 
-
- 
-
-    return visibleFlattenedNavigation
-
- 
-
-      .filter((item) =>
-
- 
-
-        `${item.label} ${item.section} ${item.description || ""} ${
-
- 
-
-          item.keywords || ""
-
- 
-
-        } ${item.to}`.toLowerCase().includes(q)
-
- 
-
-      )
-
- 
-
-      .slice(0, 9);
-
- 
-
-  }, [query, visibleFlattenedNavigation]);
-
- 
-
- 
-
- 
+  function closeSearch(event) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    setQuery("");
+    searchRef.current?.focus();
+  }
 
   function closeMenus() {
 
@@ -398,6 +372,44 @@ export default function AppShell() {
  
 
  
+
+  const accountLabel = isPlatformAdmin
+    ? "Platform Admin"
+    : isAdministrator
+      ? `Firm administrator · ${PLAN_DETAILS[planTier]?.label || "Free"}`
+      : accessLevel === "executive"
+        ? `Executive · ${PLAN_DETAILS[planTier]?.label || "Free"}`
+        : PLAN_DETAILS[planTier]?.label || "Free";
+
+  function accountTools(keepMobile) {
+    return (
+      <>
+        {canViewAllPages ? (
+          <button
+            type="button"
+            className={cx("vs-pill", navigationMode === "all" && "active")}
+            onClick={() => changeNavigationMode(keepMobile)}
+            title={navigationMode === "core" ? "Show every page available to your role" : "Return to the simplified navigation"}
+          >
+            {navigationMode === "core" ? "All Pages" : "Core Pages"}
+          </button>
+        ) : null}
+        {canAccessRoute("/notifications") ? (
+          <Link className="vs-pill" to="/notifications" onClick={closeMenus}>Alerts</Link>
+        ) : null}
+        {canAccessRoute("/campaign-operations-studio") ? (
+          <Link className="vs-pill" to="/campaign-operations-studio" onClick={closeMenus}>AI Studio</Link>
+        ) : null}
+        {canAccessRoute("/billing") ? (
+          <Link className="vs-pill" to="/billing" onClick={closeMenus}>{accountLabel}</Link>
+        ) : <span className="vs-pill vs-account-label">{accountLabel}</span>}
+        <div className="vs-avatar" aria-hidden="true">{getInitials(user)}</div>
+        {logout ? (
+          <button type="button" className="vs-pill" onClick={logout}>Logout</button>
+        ) : null}
+      </>
+    );
+  }
 
   return (
 
@@ -2701,6 +2713,31 @@ export default function AppShell() {
 
  
 
+
+        }
+        .vs-search-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .vs-search-field input { flex: 1; min-width: 0; box-sizing: border-box; }
+        .vs-search-clear {
+          flex: 0 0 auto; padding: 9px 11px; border-radius: 12px;
+          border: 1px solid rgba(251,146,60,.28); background: #0f172a;
+          color: #fdba74; cursor: pointer;
+        }
+        .vs-search-summary { padding: 8px 10px; color: #cbd5e1; font-size: 12px; line-height: 1.45; }
+        .vs-account-label { cursor: default; }
+        .vs-top-nav :is(button, a, input):focus-visible {
+          outline: 2px solid var(--vs-orange-light); outline-offset: 3px;
+        }
+        .vs-search-result:focus-visible { background: rgba(251,146,60,.16); }
+        .vs-mobile-account-tools { display: none; }
+        @media (max-width: 1260px) {
+          .vs-mobile-panel { max-height: min(60vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+        }
+        @media (max-width: 760px) {
+          .vs-mobile-account-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 0; }
+          .vs-right-tools > .vs-avatar { display: none; }
+          .vs-search-results { max-height: min(50vh, 380px); }
+          .vs-search-field input { font-size: 16px; }
+        }
       `}</style>
 
  
@@ -2753,39 +2790,18 @@ export default function AppShell() {
 
  
 
-          <Link className="vs-brand" to="/executive-workspace" onClick={closeMenus}>
-
- 
-
-            <div className="vs-logo">VS</div>
-
- 
-
-            <div>
-
- 
-
-              <strong>VoterSpheres</strong>
-
- 
-
-              <span>Political Operating System</span>
-
- 
-
+          {homeDestination ? (
+            <Link className="vs-brand" to={homeDestination} onClick={closeMenus}>
+              <div className="vs-logo">VS</div>
+              <div><strong>VoterSpheres</strong><span>Political Operating System</span></div>
+            </Link>
+          ) : (
+            <div className="vs-brand">
+              <div className="vs-logo">VS</div>
+              <div><strong>VoterSpheres</strong><span>Political Operating System</span></div>
             </div>
-
- 
-
-          </Link>
-
- 
-
- 
-
- 
-
-          <nav className="vs-menu-row">
+          )}
+          <nav className="vs-menu-row" aria-label="Main navigation">
 
  
 
@@ -2798,9 +2814,9 @@ export default function AppShell() {
  
 
                 <button
-
- 
-
+                  id={`vs-section-trigger-${section.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}
+                  aria-expanded={openMenu === section.label}
+                  aria-controls={openMenu === section.label ? `vs-section-panel-${section.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}` : undefined}
                   type="button"
 
  
@@ -2825,15 +2841,17 @@ export default function AppShell() {
 
  
 
-                  onClick={() =>
-
- 
-
-                    setOpenMenu(openMenu === section.label ? "" : section.label)
-
- 
-
-                  }
+                  onClick={() => {
+                    setQuery("");
+                    setMobileOpen(false);
+                    setOpenMenu(openMenu === section.label ? "" : section.label);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === "Escape" && openMenu === section.label) {
+                      event.preventDefault();
+                      setOpenMenu("");
+                    }
+                  }}
 
  
 
@@ -2857,7 +2875,15 @@ export default function AppShell() {
 
  
 
-                  <div className="vs-dropdown">
+                  <div className="vs-dropdown"
+                    id={`vs-section-panel-${section.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`}
+                    onKeyDown={event => {
+                      if (event.key !== "Escape") return;
+                      event.preventDefault();
+                      setOpenMenu("");
+                      document.getElementById(`vs-section-trigger-${section.label.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`)?.focus();
+                    }}
+                  >
 
  
 
@@ -2877,7 +2903,7 @@ export default function AppShell() {
 
  
 
-                    {section.startAt ? (
+                    {sectionStartDestination(section) ? (
 
  
 
@@ -2889,7 +2915,7 @@ export default function AppShell() {
 
  
 
-                        to={section.startAt}
+                        to={sectionStartDestination(section)}
 
  
 
@@ -3009,186 +3035,21 @@ export default function AppShell() {
 
  
 
-            {canViewAllPages ? (
-
- 
-
-              <button
-
- 
-
-                type="button"
-
- 
-
-                className={cx("vs-pill", navigationMode === "all" && "active")}
-
- 
-
-                onClick={() => {
-
- 
-
-                  setNavigationMode((current) => current === "core" ? "all" : "core");
-
- 
-
-                  setOpenMenu("");
-
- 
-
-                  setMobileOpen(false);
-
- 
-
-                  setQuery("");
-
- 
-
-                }}
-
- 
-
-                title={navigationMode === "core" ? "Show every page available to your role" : "Return to the simplified navigation"}
-
- 
-
-              >
-
- 
-
-                {navigationMode === "core" ? "All Pages" : "Core Pages"}
-
- 
-
-              </button>
-
- 
-
-            ) : null}
-
- 
-
-            <Link className="vs-pill" to="/notifications" onClick={closeMenus}>
-
- 
-
-              Alerts
-
- 
-
-            </Link>
-
- 
-
-            {canAccessRoute("/campaign-operations-studio") ? (
-
- 
-
-              <Link className="vs-pill" to="/campaign-operations-studio" onClick={closeMenus}>
-
- 
-
-                AI Studio
-
- 
-
-              </Link>
-
- 
-
-            ) : null}
-
- 
-
+            {accountTools(false)}
             <button
-
- 
-
               type="button"
-
- 
-
               className="vs-pill vs-mobile-button"
-
- 
-
-              onClick={() => setMobileOpen((value) => !value)}
-
- 
-
+              ref={mobileMenuRef}
+              aria-expanded={mobileOpen}
+              aria-controls="vs-mobile-navigation"
+              onClick={() => {
+                setOpenMenu("");
+                setQuery("");
+                setMobileOpen(value => !value);
+              }}
             >
-
- 
-
               Menu
-
- 
-
             </button>
-
- 
-
-            <Link className="vs-pill" to="/billing" onClick={closeMenus}>
-
- 
-
-              {isPlatformAdmin
-
- 
-
-                ? "Platform Admin"
-
- 
-
-                : isAdministrator
-
- 
-
-                  ? `Firm administrator · ${PLAN_DETAILS[planTier]?.label || "Free"}`
-
- 
-
-                  : accessLevel === "executive"
-
- 
-
-                    ? `Executive · ${PLAN_DETAILS[planTier]?.label || "Free"}`
-
- 
-
-                : PLAN_DETAILS[planTier]?.label || "Free"}
-
- 
-
-            </Link>
-
- 
-
-            <div className="vs-avatar">{getInitials(user)}</div>
-
- 
-
-            {logout ? (
-
- 
-
-              <button type="button" className="vs-pill" onClick={logout}>
-
- 
-
-                Logout
-
- 
-
-              </button>
-
- 
-
-            ) : null}
-
- 
-
           </div>
 
  
@@ -3205,113 +3066,47 @@ export default function AppShell() {
 
  
 
-          <div className="vs-search">
-
- 
-
-            <input
-
- 
-
-              placeholder="What do you want to do? Search candidates, polling, finance, AI, reports..."
-
- 
-
-              value={query}
-
- 
-
-              onChange={(event) => setQuery(event.target.value)}
-
- 
-
-              onFocus={() => setOpenMenu("")}
-
- 
-
-            />
-
- 
-
-            {searchResults.length ? (
-
- 
-
-              <div className="vs-search-results">
-
- 
-
-                {searchResults.map((item) => (
-
- 
-
-                  <Link
-
- 
-
-                    key={item.to}
-
- 
-
-                    className="vs-search-result"
-
- 
-
-                    to={item.to}
-
- 
-
-                    onClick={closeMenus}
-
- 
-
-                  >
-
- 
-
+          <div className="vs-search" role="search" aria-label="Find a platform page" onKeyDown={closeSearch}>
+            <div className="vs-search-field">
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label="Find a platform page"
+                aria-controls={searchOpen ? "vs-page-search-results" : undefined}
+                placeholder="Find a page (e.g., campaign finance)"
+                maxLength={160}
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                onFocus={() => { setOpenMenu(""); setMobileOpen(false); }}
+                onKeyDown={event => {
+                  if (event.key !== "Enter" || event.nativeEvent?.isComposing || !searchResults.results.length) return;
+                  event.preventDefault();
+                  navigate(searchResults.results[0].to);
+                  closeMenus();
+                }}
+              />
+              {searchOpen ? (
+                <button type="button" className="vs-search-clear" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>Clear</button>
+              ) : null}
+            </div>
+            {searchOpen ? (
+              <div className="vs-search-results" id="vs-page-search-results">
+                <div className="vs-search-summary" role="status">
+                  {searchResults.total === 0
+                    ? "No available pages match. Try a page name or a shorter search."
+                    : searchResults.total > searchResults.results.length
+                      ? `Showing ${searchResults.results.length} of ${searchResults.total} matching pages. Refine your search to see fewer results.`
+                      : `${searchResults.total} matching ${searchResults.total === 1 ? "page" : "pages"}`}
+                </div>
+                {searchResults.results.map(item => (
+                  <Link key={item.to} className="vs-search-result" to={item.to} onClick={closeMenus}>
                     <strong>{item.label}</strong>
-
- 
-
-                    <small>
-
- 
-
-                      {item.section}
-
- 
-
-                      {item.description ? ` · ${item.description}` : ""}
-
- 
-
-                    </small>
-
- 
-
+                    <small>{item.section}{item.description ? ` · ${item.description}` : ""}</small>
                   </Link>
-
- 
-
                 ))}
-
- 
-
               </div>
-
- 
-
             ) : null}
-
- 
-
           </div>
-
- 
-
- 
-
- 
 
           <div className="vs-page-meta">
 
@@ -3353,7 +3148,15 @@ export default function AppShell() {
 
  
 
-        <div className={cx("vs-mobile-panel", !mobileOpen && "closed")}>
+        <nav className={cx("vs-mobile-panel", !mobileOpen && "closed")} id="vs-mobile-navigation" aria-label="Mobile navigation"
+          onKeyDown={event => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setMobileOpen(false);
+            mobileMenuRef.current?.focus();
+          }}
+        >
+          <div className="vs-mobile-account-tools">{accountTools(true)}</div>
 
  
 
@@ -3461,10 +3264,7 @@ export default function AppShell() {
 
  
 
-        </div>
-
- 
-
+        </nav>
       </header>
 
  
