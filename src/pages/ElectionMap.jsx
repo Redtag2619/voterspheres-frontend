@@ -18,7 +18,9 @@ import ExecutivePageNav from "../components/ui/ExecutivePageNav";
 import CollapsibleSection from "../components/ui/CollapsibleSection";
 import BackToTopButton from "../components/ui/BackToTopButton";
 import ShowMoreList from "../components/ui/ShowMoreList";
-import { ELECTION_MAP_CYCLES, readElectionMap, validateDonorCycle } from "../lib/electionMapCycleRead.mjs";
+import { ELECTION_MAP_CYCLES, readElectionMap } from "../lib/electionMapCycleRead.mjs";
+
+import {readMapDonorPreview, donorPreviewError} from "../lib/electionMapDonorPreview.mjs";
 
 const EMPTY_MAP = {
   summary: { trackedStates: 0, overlays: 0, last_synced_at: null },
@@ -210,19 +212,6 @@ function getStateFill(item) {
   if (tier === "watch") return "#92400e";
   if (tier === "monitor") return "#1e3a8a";
   return "#111827";
-}
-
-async function loadDonorIntel(params) {
-  if (typeof api.donorNetwork === "function") {
-    return api.donorNetwork(params);
-  }
-
-  const response = await api.get("/donors/network", {
-    timeout: 8000,
-    params,
-  });
-
-  return response?.data || response;
 }
 
 function CandidateCard({ candidate, isSelected, onSelect }) {
@@ -624,7 +613,7 @@ function ElectionMapExecutiveHeader({
           <Badge tone="accent">{filteredOverlays.length} Office Overlays</Badge>
           <Badge tone={critical ? "danger" : "active"}>{critical} Critical</Badge>
           <Badge tone={elevated ? "demo" : "active"}>{elevated} Elevated</Badge>
-          <Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorIntel.source || "FEC Schedule A" : "Donor data not requested"}</Badge>
+          <Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorIntel.source || "Not requested" : "Donor data not requested"}</Badge>
         </div>
       </div>
 
@@ -643,7 +632,7 @@ function ElectionMapExecutiveHeader({
         </div>
         <div>
           <span>Donor Intelligence</span>
-          <strong>{!selectedCandidate ? "Select a candidate" : donorLoading ? "Loading" : donorIntel.locked ? "Enterprise required" : donorIntel.error ? "Unavailable" : `${donorIntel.donors?.length || 0} Donors`}</strong>
+          <strong>{!selectedCandidate ? "Select a candidate" : donorLoading ? "Loading" : donorIntel.locked ? "Access required" : donorIntel.error ? "Unavailable" : `${donorIntel.donors?.length || 0} preview records`}</strong>
         </div>
       </div>
 
@@ -699,7 +688,7 @@ export default function ElectionMap() {
     stateBreakdown: [],
     committeeBreakdown: [],
     locked: false,
-    source: "FEC Schedule A",
+    source: "Not requested",
     error: "",
   });
   const [donorLoadedKey, setDonorLoadedKey] = useState("");
@@ -816,6 +805,7 @@ export default function ElectionMap() {
   const donorSelectionKey = selectedOverlay?.state && selectedCandidate
     ? JSON.stringify([requestKey, selectedOverlay.state, selectedCandidate.candidate_id || "", selectedCandidate.name || ""])
     : "";
+  const [donorRetry, setDonorRetry] = useState(0);
   const donorLoading = Boolean(donorSelectionKey && donorLoadedKey !== donorSelectionKey);
   // Never show a previous state's/candidate's donors during a context change.
   const donorIntel = donorSelectionKey && donorLoadedKey === donorSelectionKey
@@ -824,110 +814,50 @@ export default function ElectionMap() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
 
     async function loadDonors() {
       if (!donorSelectionKey) {
         setDonorLoadedKey("");
-        setDonorIntel({
-          donors: [],
-          summary: {},
-          stateBreakdown: [],
-          committeeBreakdown: [],
-          locked: false,
-          source: "FEC Schedule A",
-          error: "",
-        });
         return;
       }
-
       try {
         setDonorLoadedKey("");
-
-        const stateAbbr =
-          STATE_NAME_TO_ABBR[selectedOverlay.state] ||
-          selectedOverlay.state ||
-          "";
-
-        const candidateName = selectedCandidate?.name || "";
-        const donorSearch =
-          candidateName && candidateName.length >= 4 ? candidateName : "";
-
-        const data = await loadDonorIntel({
+        const stateAbbr = STATE_NAME_TO_ABBR[selectedOverlay.state] || selectedOverlay.state;
+        const data = await readMapDonorPreview(api, {
           state: stateAbbr,
           cycle,
-          limit: 25,
-          live: 1,
-          search: donorSearch,
           candidate_id: selectedCandidate?.candidate_id || "",
-        });
-
+        }, controller.signal);
         if (!active) return;
-
-        validateDonorCycle(data, cycle);
-        const directResults = Array.isArray(data?.results) ? data.results : [];
-
-        if (directResults.length || donorSearch === "") {
-          setDonorIntel({
-            donors: directResults.slice(0, 10),
-            summary: data?.summary || {},
-            stateBreakdown: data?.stateBreakdown || [],
-            committeeBreakdown: data?.committeeBreakdown || [],
-            locked: false,
-            source: data?.summary?.source || "FEC Schedule A",
-            error: "",
-          });
-          return;
-        }
-
-        const fallbackData = await loadDonorIntel({
-          state: stateAbbr,
-          cycle,
-          limit: 25,
-          live: 1,
-        });
-
-        if (!active) return;
-        validateDonorCycle(fallbackData, cycle);
-
         setDonorIntel({
-          donors: Array.isArray(fallbackData?.results)
-            ? fallbackData.results.slice(0, 10)
-            : [],
-          summary: fallbackData?.summary || {},
-          stateBreakdown: fallbackData?.stateBreakdown || [],
-          committeeBreakdown: fallbackData?.committeeBreakdown || [],
+          donors: data.results,
+          matchScope: data.match_scope,
           locked: false,
-          source: fallbackData?.summary?.source || "FEC Schedule A",
+          source: data.match_scope === "candidate" ? "Candidate-linked preview" :
+            data.match_scope === "state" ? "State preview (not candidate-linked)" : "No stored matches",
           error: "",
         });
       } catch (err) {
-        if (!active) return;
-
+        if (!active || controller.signal.aborted) return;
         const status = err?.response?.status;
-
+        const locked = status === 401 || status === 402 || status === 403;
         setDonorIntel({
-          donors: [],
-          summary: {},
-          stateBreakdown: [],
-          committeeBreakdown: [],
-          locked: status === 401 || status === 402,
-          source: status === 401 || status === 402 ? "Enterprise required" : "Unavailable",
-          error:
-            err?.response?.data?.error ||
-            err?.message ||
-            "Failed to load donor intelligence",
+          donors: [], matchScope: "none", locked,
+          source: locked ? "Access required" : "Unavailable",
+          error: donorPreviewError(err),
         });
       } finally {
         if (active) setDonorLoadedKey(donorSelectionKey);
       }
     }
-
     loadDonors();
-
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [donorSelectionKey, cycle]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [donorSelectionKey, cycle, donorRetry]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   const topOverlay = filteredOverlays[0] || null;
 
@@ -1259,7 +1189,7 @@ export default function ElectionMap() {
         <div className="vs-grid-4">
           <StatCard label="Tracked States" value={loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.trackedStates || 0)} delta="States with live finance overlays" tone="up" />
           <StatCard label="Overlay Count" value={loading ? "Loading" : error ? "Unavailable" : String(filteredOverlays.length || 0)} delta="State-office combinations" tone="up" />
-          <StatCard label="State Donors" value={!selectedCandidate ? "Not selected" : donorLoading ? "Loading" : donorIntel.locked || donorIntel.error ? "Unavailable" : String(donorIntel.donors?.length || 0)} delta={!selectedCandidate ? "Select a state and candidate" : donorIntel.locked ? "Enterprise donor access required" : "Candidate/state donor intelligence"} tone="up" />
+          <StatCard label="Donor Preview" value={!selectedCandidate ? "Not selected" : donorLoading ? "Loading" : donorIntel.locked || donorIntel.error ? "Unavailable" : String(donorIntel.donors?.length || 0)} delta={!selectedCandidate ? "Select a state and candidate" : donorIntel.locked ? "Donor access required" : donorLoading ? "Reading stored disclosures" : donorIntel.matchScope === "candidate" ? "Candidate-linked records shown" : donorIntel.matchScope === "state" ? "State preview records shown (not candidate-linked)" : "Stored donor preview"} tone="up" />
           <StatCard label="Last Sync" value={formatDateTime(mapData.summary?.last_synced_at)} delta="Latest FEC finance ingestion" tone="up" />
         </div>
       </CollapsibleSection>
@@ -1435,12 +1365,12 @@ export default function ElectionMap() {
             <SectionCard
               title={
                 selectedCandidate
-                  ? "Donor Intelligence | " + selectedCandidate.name
+                  ? donorIntel.matchScope === "state" ? "Donor Intelligence | " + selectedOverlay.state + " (state preview)" : "Donor Intelligence | " + selectedCandidate.name
                   : "Donor Intelligence"
               }
               subtitle={
                 selectedCandidate
-                  ? "Requested cycle: " + cycle + " | Protected candidate/state donor intelligence."
+                  ? "Election cycle: " + cycle + " | " + (donorIntel.matchScope === "state" ? "No direct candidate match. These are statewide stored records, not donors to the selected candidate." : "Up to 10 stored donor records; not a complete inventory.")
                   : "Select a candidate to inspect donor records."
               }
               right={<Badge tone={!selectedCandidate ? "info" : donorIntel.locked ? "demo" : "active"}>{selectedCandidate ? donorLoading ? "Loading" : donorIntel.source : "Not requested"}</Badge>}
@@ -1450,16 +1380,21 @@ export default function ElectionMap() {
               ) : donorLoading ? (
                 <EmptyState text="Loading donor intelligence..." />
               ) : donorIntel.locked ? (
-                <EmptyState text="Donor Intelligence is available with an Enterprise subscription." />
+                <EmptyState text="Your account does not currently have access to Donor Intelligence." />
               ) : donorIntel.error ? (
-                <EmptyState text={donorIntel.error} />
+                <>
+                  <EmptyState text={donorIntel.error} />
+                  <button type="button" className="vs-btn" onClick={() => { setDonorLoadedKey(""); setDonorRetry(n => n + 1); }}>
+                    Retry donor preview
+                  </button>
+                </>
               ) : !donorIntel.donors.length ? (
-                <EmptyState text="No donor intelligence available for this state/candidate yet." />
+                <EmptyState text="No stored donor records match this state and election cycle." />
               ) : (
                 <ShowMoreList
                   items={donorIntel.donors}
                   initialCount={8}
-                  showAllLabel={(count) => `Show All ${count} Donors`}
+                  showAllLabel={(count) => `Show all ${count} preview records`}
                   className="vs-stack"
                   renderItem={(donor) => <DonorCard donor={donor} />}
                 />
