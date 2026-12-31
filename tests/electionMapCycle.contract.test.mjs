@@ -39,7 +39,7 @@ test("donor metadata must agree with requested cycle when present; legacy untagg
     assert.throws(()=>validateDonorCycle(response,"2028"));
   }
 });
-test("page binds both donor requests, preserves the national reset, and refreshes the selected year",()=>{
+test("page binds both donor requests, preserves the national reset, and refreshes the selected year without clearing filters",()=>{
   const source=fs.readFileSync(new URL("../src/pages/ElectionMap.jsx",import.meta.url),"utf8");
   assert.match(source,/id="election-map-cycle"[^>]*value=\{cycle\}/);
   assert.match(source,/ELECTION_MAP_CYCLES\.map/);
@@ -49,6 +49,6 @@ test("page binds both donor requests, preserves the national reset, and refreshe
   assert.equal((source.match(/state: stateAbbr,\s+cycle,/g)||[]).length,2);
   assert.equal((source.match(/validateDonorCycle\(/g)||[]).length,2);
   assert.doesNotMatch(source,/cycle: "2026"/);
-  assert.match(source,/const resetNationalView = \(\) => \{\s*setSelectedState\(""\);\s*setSelectedOffice\(""\);\s*setDrilldown\(null\);/);
-  assert.match(source,/const refreshMap = \(\) => \{\s*resetNationalView\(\);\s*setRevision/);
+  assert.match(source,/const resetNationalView = \(\) => \{\s*updateRoute\(\{\.\.\.route,state:"",office:""\}\);\s*setDrilldown\(null\);/);
+  assert.match(source,/const refreshMap = \(\) => \{\s*hideTooltip\(\);\s*setRevision/);
 });

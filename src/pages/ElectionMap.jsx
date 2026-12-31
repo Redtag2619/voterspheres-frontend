@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { mapSearch, writeMapSearch } from "../lib/directoryNavigationSR132.mjs";
 import {
   ComposableMap,
   Geographies,
@@ -6,6 +8,7 @@ import {
   Marker,
 } from "react-simple-maps";
 import { api } from "../services/api";
+import { useAuth } from "../context/AuthContext.jsx";
 import PageShell from "../components/ui/PageShell";
 import SectionCard from "../components/ui/SectionCard";
 import StatCard from "../components/ui/StatCard";
@@ -666,16 +669,29 @@ function ElectionMapExecutiveHeader({
 }
 
 export default function ElectionMap() {
-  const [cycle, setCycle] = useState("2026");
+  const location = useLocation();
+  const {user} = useAuth();
+  const navigate = useNavigate();
+  const route = useMemo(() => mapSearch(location.search), [location.search]);
+  const {cycle,state:selectedState,office:selectedOffice} = route;
+  const updateRoute = next => {
+    const search = writeMapSearch(location.search,next);
+    if (search !== location.search) navigate({pathname:location.pathname,search,hash:location.hash},{state:location.state});
+  };
   const [revision, setRevision] = useState(0);
   const [mapResponse, setMapResponse] = useState({ key: "", data: null, error: "" });
-  const requestKey = cycle + ":" + revision;
+  const requestKey = JSON.stringify([user?.id,user?.firm_id,cycle,revision]);
   // Never render old-cycle map data, including the render before a new effect runs.
-  const loading = mapResponse.key !== requestKey;
-  const error = loading ? "" : mapResponse.error;
-  const mapData = (!loading && mapResponse.data) || EMPTY_MAP;
+  const loading = Boolean(cycle && mapResponse.key !== requestKey);
+  const error = !cycle ? "This link requests an unsupported election cycle. Choose a supported year." : loading ? "" : mapResponse.error;
+  const mapData = (!loading && !error && mapResponse.data) || EMPTY_MAP;
   // No drilldown is the intentional national overview, not an incomplete selection.
-  const [drilldown, setDrilldown] = useState(null);
+  const detailKey = JSON.stringify([location.key,requestKey,selectedState,selectedOffice]);
+  const [detail,setDetail] = useState(null);
+  const drilldown = detail?.key === detailKey ? detail.value :
+    selectedState ? {state:selectedState,office:"",candidate:null} : null;
+  const setDrilldown = value => setDetail({key:detailKey,value});
+  useEffect(() => { setDetail(null); }, [detailKey]);
   const [donorData, setDonorIntel] = useState({
     donors: [],
     summary: {},
@@ -686,17 +702,17 @@ export default function ElectionMap() {
     error: "",
   });
   const [donorLoadedKey, setDonorLoadedKey] = useState("");
-  const [selectedState, setSelectedState] = useState("");
-  const [selectedOffice, setSelectedOffice] = useState("");
   const selectedStateGroupKey = drilldown?.state || "";
-  const [tooltip, setTooltip] = useState({
+  const [tooltipState, setTooltip] = useState({
     visible: false,
     x: 0,
     y: 0,
     stateGroup: null,
   });
+  const tooltip = tooltipState.key === detailKey ? tooltipState : {...tooltipState,visible:false};
 
   useEffect(() => {
+    if (!cycle) return;
     let active = true;
 
     async function loadMap() {
@@ -901,6 +917,7 @@ export default function ElectionMap() {
 
   const showTooltip = (event, stateGroup) => {
     setTooltip({
+      key: detailKey,
       visible: true,
       x: event.clientX,
       y: event.clientY,
@@ -910,6 +927,7 @@ export default function ElectionMap() {
 
   const moveTooltip = (event, stateGroup) => {
     setTooltip({
+      key: detailKey,
       visible: true,
       x: event.clientX,
       y: event.clientY,
@@ -939,27 +957,25 @@ export default function ElectionMap() {
   };
 
   const changeStateFilter = (state) => {
-    setSelectedState(state);
-    setDrilldown(state ? { state, office: "", candidate: null } : null);
+    updateRoute({...route,state});
     hideTooltip();
   };
 
   const resetNationalView = () => {
-    setSelectedState("");
-    setSelectedOffice("");
+    updateRoute({...route,state:"",office:""});
     setDrilldown(null);
     hideTooltip();
   };
 
   const changeElectionCycle = (next) => {
     if (!ELECTION_MAP_CYCLES.includes(next) || next === cycle) return;
-    resetNationalView();
-    setCycle(next);
-    setRevision((value) => value + 1);
+    updateRoute({cycle:next,state:"",office:""});
+    setDrilldown(null);
+    hideTooltip();
   };
 
   const refreshMap = () => {
-    resetNationalView();
+    hideTooltip();
     setRevision((value) => value + 1);
   };
 
@@ -978,7 +994,7 @@ export default function ElectionMap() {
     <PageShell
       eyebrow="Election Map"
       title="Live fundraising overlays by state and office."
-      description={cycle + " election cycle | Explore reported candidate finance by state and office."}
+      description={(cycle ? cycle + " election cycle | " : "") + "Explore reported candidate finance by state and office."}
       tickerItems={[
         { label: "Tracked States", value: loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.trackedStates || 0), dotClass: "vs-live-dot" },
         { label: "Overlays", value: loading ? "Loading" : error ? "Unavailable" : String(mapData.summary?.overlays || 0), dotClass: "vs-live-dot-warning" },
@@ -1174,6 +1190,7 @@ export default function ElectionMap() {
             <label style={{ display: "grid", gap: 6, flex: "1 1 150px", minWidth: 0 }}>
               <span className="vs-stat-label">Election Year</span>
               <select id="election-map-cycle" className="vs-select" value={cycle} onChange={(e) => changeElectionCycle(e.target.value)}>
+                {!cycle && <option value="" disabled>Choose election year</option>}
                 {ELECTION_MAP_CYCLES.map((year) => (
                   <option key={year} value={year}>{year}</option>
                 ))}
@@ -1183,6 +1200,7 @@ export default function ElectionMap() {
               <span className="vs-stat-label">State</span>
               <select id="election-map-state" className="vs-select" value={selectedState} disabled={loading || Boolean(error)} onChange={(e) => changeStateFilter(e.target.value)}>
                 <option value="">All states</option>
+                {selectedState && !stateOptions.includes(selectedState) && <option value={selectedState}>{selectedState}{!loading && !error ? " (no matching coverage)" : ""}</option>}
                 {stateOptions.map((value) => (
                   <option key={value} value={value}>{STATE_ABBR_TO_NAME[value] || value}</option>
                 ))}
@@ -1190,8 +1208,9 @@ export default function ElectionMap() {
             </label>
             <label style={{ display: "grid", gap: 6, flex: "1 1 150px", minWidth: 0 }}>
               <span className="vs-stat-label">Office</span>
-              <select id="election-map-office" className="vs-select" value={selectedOffice} disabled={loading || Boolean(error)} onChange={(e) => { setSelectedOffice(e.target.value); hideTooltip(); }}>
+              <select id="election-map-office" className="vs-select" value={selectedOffice} disabled={loading || Boolean(error)} onChange={(e) => { updateRoute({...route,office:e.target.value}); hideTooltip(); }}>
                 <option value="">All offices</option>
+                {selectedOffice && !officeOptions.includes(selectedOffice) && <option value={selectedOffice}>{selectedOffice}{!loading && !error ? " (no matching coverage)" : ""}</option>}
                 {officeOptions.map((value) => (
                   <option key={value} value={value}>{value}</option>
                 ))}

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { rankingsSearch, writeRankingsSearch, pagePosition, canAdvance, RANKINGS_MAX_OFFSET } from "../lib/directoryNavigationSR132.mjs";
 import { api } from "../services/api";
 import { useAuth } from "../context/AuthContext.jsx";
 import PageShell from "../components/ui/PageShell";
@@ -25,63 +27,66 @@ export default function PowerRankings() {
   return <Rankings key={`${user?.id}:${user?.firm_id}`} user={user}/>;
 }
 function Rankings({user}) {
-  const [cycle, setCycle] = useState("2026");
-  const [limit, setLimit] = useState(50);
-  const [offset, setOffset] = useState(0);
-  const [draft, setDraft] = useState({...emptyFilters});
-  const [filters, setFilters] = useState({...emptyFilters});
-  const [page, setPage] = useState(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = useMemo(() => rankingsSearch(location.search), [location.search]);
+  const {cycle, limit, offset, q, state, office, party} = params;
+  const appliedKey = JSON.stringify([q,state,office,party]);
+  const applied = useMemo(() => ({q,state,office,party}), [appliedKey]);
+  const [draftState,setDraftState] = useState(null);
+  const draftKey = JSON.stringify([location.key,appliedKey]);
+  const draft = draftState?.key === draftKey ? draftState.value : applied;
+  useEffect(() => { setDraftState(null); }, [draftKey]);
   const [revision, setRevision] = useState(0);
+  const [response, setResponse] = useState(null);
+  const requestKey = JSON.stringify([location.key,user?.id,user?.firm_id,params,revision]);
+  const current = response?.key === requestKey ? response : null;
+  const page = current?.page || null;
+  const error = !cycle ? "This link requests an unsupported election cycle. Choose a supported year." :
+    !user?.firm_id ? "Sign in with a firm account to view rankings." : current?.error || "";
+  const loading = Boolean(cycle && user?.firm_id && !current);
 
   useEffect(() => {
+    if (!cycle || !user?.firm_id) return;
     let active = true;
     const controller = new AbortController();
-    setPage(null); setLoading(true); setError("");
-    if (!user?.firm_id) {
-      setError("Sign in with a firm account to view rankings.");
-      setLoading(false);
-      return () => controller.abort();
-    }
-    const params = buildDirectoryQuery(cycle, limit, offset, filters);
     api.get("/intelligence/rankings/directory", {
       params, timeout:30000, skipWorkspaceInjection:true, signal:controller.signal
     }).then(response => {
-      if (active) setPage(readDirectoryPage(response.data, params));
+      if (active) setResponse({key:requestKey,page:readDirectoryPage(response.data, params)});
     }).catch(err => {
-      if (active) setError(err.response?.data?.error || err.message || "Rankings are unavailable.");
-    }).finally(() => {
-      if (active) setLoading(false);
+      if (active && !controller.signal.aborted) setResponse({key:requestKey,error:err.response?.data?.error || err.message || "Rankings are unavailable."});
     });
     return () => { active = false; controller.abort(); };
-  }, [user?.id, user?.firm_id, cycle, limit, offset, filters, revision]);
+  }, [requestKey]);
 
-  function beginLoad() { setPage(null); setError(""); setLoading(true); }
+  function update(next) {
+    const search = writeRankingsSearch(location.search,next);
+    if (search !== location.search) navigate({pathname:location.pathname,search,hash:location.hash},{state:location.state});
+    else setRevision(value=>value+1);
+  }
   function changeCycle(event) {
-    beginLoad(); setOffset(0); setCycle(event.target.value);
+    if (electionCycles.includes(event.target.value) && event.target.value !== cycle)
+      update({...params,cycle:event.target.value,offset:0});
   }
   function changeSize(event) {
-    beginLoad(); setOffset(0); setLimit(Number(event.target.value));
+    const next = Number(event.target.value);
+    if (pageSizes.includes(next) && next !== limit) update({...params,limit:next,offset:0});
   }
-  function changeDraft(key, value) { setDraft(current => ({...current, [key]:value})); }
+  function changeDraft(key,value) { setDraftState({key:draftKey,value:{...draft,[key]:value}}); }
   function applyFilters(event) {
-    event.preventDefault(); beginLoad(); setOffset(0);
-    const {q, state, office, party} = buildDirectoryQuery(cycle, limit, 0, draft);
-    setFilters({q, state, office, party});
+    event.preventDefault();
+    setDraftState(null);
+    update(buildDirectoryQuery(cycle,limit,0,draft));
   }
-  function resetFilters() {
-    beginLoad(); setDraft({...emptyFilters}); setFilters({...emptyFilters}); setOffset(0);
-  }
+  function resetFilters() { setDraftState(null);update({...params,...emptyFilters,offset:0}); }
   function jump(nextOffset) {
-    if (loading || nextOffset < 0 || nextOffset === offset) return;
-    beginLoad(); setOffset(nextOffset);
+    if (loading || nextOffset < 0 || nextOffset > RANKINGS_MAX_OFFSET || nextOffset === offset) return;
+    update({...params,offset:nextOffset});
   }
   const rows = page?.rows || [];
   const first = rows.length ? offset + 1 : 0;
   const last = rows.length ? offset + rows.length : 0;
-  const currentPage = Math.floor(offset / limit) + 1;
-  const pageCount = page ? Math.max(1, Math.ceil(page.totalMatches / limit)) : 1;
   const field = {display:"grid", gap:6, minWidth:0, flex:"1 1 150px"};
   const control = {minWidth:0, width:"100%"};
   return <PageShell title="Power Rankings" description="Public FEC candidate fundraising rankings. These national public records are separate from client and operational activity within your firm.">
@@ -89,6 +94,7 @@ function Rankings({user}) {
       <div style={{display:"flex", gap:12, flexWrap:"wrap", marginBottom:14}}>
         <label style={field}>Election cycle
           <select id="rankings-election-cycle" value={cycle} onChange={changeCycle} style={control}>
+            {!cycle && <option value="" disabled>Choose election cycle</option>}
             {electionCycles.map(year => <option key={year} value={year}>{year}</option>)}
           </select>
         </label>
@@ -119,8 +125,8 @@ function Rankings({user}) {
     {error && <p role="alert" className="vs-banner">{error}</p>}
     <SectionCard title="Public candidate financial rankings"
       subtitle="Ordered by reported receipts, then cash on hand. Fundraising rank is not a win probability, influence rating or endorsement."
-      right={<button className="vs-button vs-button-secondary" type="button" disabled={loading}
-        onClick={()=>{beginLoad(); setRevision(value=>value+1);}}>Refresh rankings</button>}>
+      right={<button className="vs-button vs-button-secondary" type="button" disabled={loading || !cycle}
+        onClick={()=>setRevision(value=>value+1)}>Refresh rankings</button>}>
       {loading ? <p role="status">Loading {cycle} public rankings...</p> : error ? null : page && <>
         <p role="status" aria-live="polite">
           {rows.length ? `Showing ${first.toLocaleString()}\u2013${last.toLocaleString()} of ${page.totalMatches.toLocaleString()} matching candidates`
@@ -150,15 +156,13 @@ function Rankings({user}) {
       disabled={offset===0}>Previous</button>
 
     <span style={{fontSize:12, color:"var(--vs-text-muted)", textAlign:"center"}}>
-      {offset > 0 && offset >= page.totalMatches
-        ? "Page outside current results"
-        : `Page ${currentPage} of ${pageCount}`}
+      {pagePosition(offset,limit,page.totalMatches)}
     </span>
   </div>
 
   <button type="button" className="vs-button vs-button-secondary"
     onClick={()=>jump(offset+limit)}
-    disabled={offset+limit>=page.totalMatches}>Next</button>
+    disabled={!canAdvance(offset,limit,page.totalMatches,RANKINGS_MAX_OFFSET)}>Next</button>
 
 </nav>
       </>}

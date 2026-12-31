@@ -1,15 +1,18 @@
-import {useEffect,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
+import {useLocation,useNavigate} from "react-router-dom";
+import {consultantSearch,writeConsultantSearch,CONSULTANT_DEFAULTS,CONSULTANT_MAX_OFFSET,pagePosition,canAdvance} from "../lib/directoryNavigationSR132.mjs";
 import {api} from "../services/api";
+import {useAuth} from "../context/AuthContext.jsx";
 import PageShell from "../components/ui/PageShell";
 import CreateOpportunityLink from "../components/opportunities/CreateOpportunityLink.jsx";
 import ConsultantMarketplaceLegacy from "./ConsultantMarketplaceLegacy";
-import {PAGE_SIZE,safeWebsite,safeContactHref,directoryError} from "../lib/consultantDirectoryRead.mjs";
+import {safeWebsite,safeContactHref,directoryError} from "../lib/consultantDirectoryRead.mjs";
 import {readQualifiedDirectory,SPECIALTIES} from "../lib/consultantQualificationRead.mjs";
 import {qualificationCoverage,hasQualificationFilters,clearQualificationFilters} from "../lib/consultantMarketplaceState.mjs";
 import {marketplaceOpportunityVendorId,marketplaceWebsiteLabel,paginationLabel} from "../lib/consultantMarketplacePresentation.mjs";
 import "./styles/ConsultantMarketplace.css";
 
-const initialFilters={q:"",contact:"all",specialty:"all",evidence:"all",offset:0,limit:PAGE_SIZE};
+const initialFilters=CONSULTANT_DEFAULTS;
 const format=n=>typeof n==="number"?n.toLocaleString("en-US"):"—";
 
 function SourceLink({url,children}){
@@ -116,11 +119,23 @@ function DirectoryOverview({data,coverage}){
 }
 
 function CuratedDirectory(){
-  const [draft,setDraft]=useState("");
-  const [filters,setFilters]=useState(initialFilters);
+  const location=useLocation(),navigate=useNavigate();
+  const {user}=useAuth();
+  const filters=useMemo(()=>consultantSearch(location.search),[location.search]);
+  const draftKey=JSON.stringify([location.key,filters.q]);
+  const [draftState,setDraftState]=useState(null);
+  const draft=draftState?.key===draftKey?draftState.value:filters.q;
+  useEffect(()=>{setDraftState(null);},[draftKey]);
+  const setDraft=value=>setDraftState({key:draftKey,value});
+  const setFilters=update=>{
+    const next=typeof update==="function"?update(filters):update;
+    const search=writeConsultantSearch(location.search,next);
+    if(search!==location.search)navigate({pathname:location.pathname,search,hash:location.hash},{state:location.state});
+    else setRevision(v=>v+1);
+  };
   const [revision,setRevision]=useState(0);
   const [read,setRead]=useState(null);
-  const key=JSON.stringify([filters,revision]);
+  const key=JSON.stringify([location.key,user?.id,user?.firm_id,filters,revision]);
   useEffect(()=>{
     const controller=new AbortController();let active=true;
     readQualifiedDirectory(api,filters,controller.signal).then(data=>{
@@ -138,8 +153,8 @@ function CuratedDirectory(){
   const coverage=qualificationCoverage(data);
   const qualificationFiltered=hasQualificationFilters(filters);
   const resetQualification=()=>setFilters(clearQualificationFilters);
-  const clear=()=>{setDraft("");setFilters({...initialFilters});};
-  function search(event){event.preventDefault();setFilters(f=>({...f,q:draft.trim(),offset:0}));}
+  const clear=()=>{setDraftState(null);setFilters({...initialFilters});};
+  function search(event){event.preventDefault();setDraftState(null);setFilters(f=>({...f,q:draft.trim(),offset:0}));}
 
   return <>
     <DirectoryOverview data={data} coverage={coverage}/>
@@ -197,9 +212,10 @@ function CuratedDirectory(){
           {data.results.length>0?<div className="cm62-card-grid">{data.results.map(row=><ConsultantCard key={row.directory_key} row={row}/>)}</div>:
             <div className="cm62-state"><button className="cm62-button" type="button" onClick={clear}>Clear filters</button></div>}
           <nav className="cm62-pagination" aria-label="Results pagination">
+            <button type="button" className="cm62-button" disabled={filters.offset===0} onClick={()=>setFilters(f=>({...f,offset:0}))}>First</button>
             <button type="button" className="cm62-button" disabled={filters.offset===0} onClick={()=>setFilters(f=>({...f,offset:Math.max(0,f.offset-f.limit)}))}>Previous</button>
-            {data.total>0&&data.offset<data.total&&<span>Page {format(Math.floor(data.offset/data.limit)+1)} of {format(Math.ceil(data.total/data.limit))}</span>}
-            <button type="button" className="cm62-button cm62-primary" disabled={!data.has_more} onClick={()=>setFilters(f=>({...f,offset:f.offset+f.limit}))}>Next</button>
+            <span>{pagePosition(data.offset,data.limit,data.total)}</span>
+            <button type="button" className="cm62-button cm62-primary" disabled={!data.has_more||!canAdvance(filters.offset,filters.limit,data.total,CONSULTANT_MAX_OFFSET)} onClick={()=>setFilters(f=>({...f,offset:f.offset+f.limit}))}>Next</button>
           </nav>
         </>}
     </section>

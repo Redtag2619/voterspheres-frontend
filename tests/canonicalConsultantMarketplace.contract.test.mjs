@@ -32,7 +32,7 @@ test('default curated view, explicit legacy toggle, loading/empty/unavailable se
  const s=fs.readFileSync(new URL('../src/pages/ConsultantMarketplace.jsx',import.meta.url),'utf8');
  assert.match(s,/\[legacy,setLegacy\]=useState\(false\)/);assert.match(s,/if\(legacy\)return/);assert.match(s,/<CuratedDirectory\/>/);
  assert.match(s,/read\?\.key===key/);assert.match(s,/active=false;controller\.abort\(\)/);
- assert.match(s,/role="status"/);assert.match(s,/role="alert"/);assert.match(s,/No curated profiles match/);assert.match(s,/not a quality ranking/);
+ assert.match(s,/role="status"/);assert.match(s,/role="alert"/);assert.match(s,/paginationLabel\(data\)/); const labels=fs.readFileSync(new URL('../src/lib/consultantMarketplacePresentation.mjs',import.meta.url),'utf8');assert.match(labels,/No curated profiles match/);assert.match(s,/not a quality ranking/);
  assert(!s.includes('enrichVisible'));assert(!s.includes('fallbackData'));
  const old=fs.readFileSync(new URL('../src/pages/ConsultantMarketplaceLegacy.jsx',import.meta.url),'utf8');assert.match(old,/enrichVisible/);
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { pagePosition } from "../lib/directoryNavigationSR132.mjs";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api";
 import PageShell from "../components/ui/PageShell";
@@ -134,7 +135,7 @@ function Directory({scope}){
     <div className="ni13-results-head"><p role="status">Showing {shownRange(p)} of {fmt(p.total_matching)} matching records / {fmt(s.total)} total in this view</p><SelectField label="Per page" value={String(limit)} options={["25","50","100"]} all={null} onChange={v=>{setLimit(Number(v));setOffset(0);}}/></div>
     <div className="ni13-list">{data.results.map(row=><Signal key={row.id} row={row} news={news}/>)}</div>
     {!data.results.length&&<p>{p.total_matching?"No records on this page. Return to an earlier page.":"No records match the current filters."}</p>}
-    <div className="ni13-pagination"><div><button type="button" className={button} disabled={!p.has_previous||busy} onClick={()=>setOffset(Math.max(0,offset-limit))}>Previous</button><button type="button" className={button} disabled={!p.has_next||busy} onClick={()=>setOffset(offset+limit)}>Next</button></div><small>Page {Math.floor(offset/limit)+1} of {Math.max(1,Math.ceil(p.total_matching/limit))}</small></div>
+    <div className="ni13-pagination"><div><button type="button" className={button} disabled={!p.has_previous||busy} onClick={()=>setOffset(0)}>First</button><button type="button" className={button} disabled={!p.has_previous||busy} onClick={()=>setOffset(Math.max(0,offset-limit))}>Previous</button><button type="button" className={button} disabled={!p.has_next||busy} onClick={()=>setOffset(offset+limit)}>Next</button></div><small>{pagePosition(offset,limit,p.total_matching)}</small></div>
    </section>
    {(cap.manual_signal||cap.import_news)&&<section className="vs-section-card ni13-panel"><PanelHeading>Signal intake</PanelHeading>
     {cap.import_news&&<div className="ni13-import"><p>Retrieve current items from the configured public RSS sources. This can create new stored signals.</p><button type="button" className={primaryButton} disabled={busy} onClick={()=>mutate("import")}>Import public news</button></div>}
